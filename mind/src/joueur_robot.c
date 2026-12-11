@@ -156,6 +156,7 @@ void *threadEnvoi(void *arg) {
             
             interface_update_player_cards(0, mescartes, manche);
         }
+        usleep(10000); // attente du prochain signal sans occuper un cœur à 100 %
     }
     Py_Finalize();
     return NULL;

@@ -154,6 +154,17 @@ int genere()
     return nombre;
 }
 
+// Lecture protégée de joueur_count. Une boucle « while (joueur_count != N); »
+// est compilée en -O2 comme une boucle infinie (la variable n'est relue qu'une
+// fois) : on passe par le mutex et on dort entre deux lectures.
+static int nombre_joueurs_connectes(void)
+{
+    pthread_mutex_lock(&lock1);
+    int n = joueur_count;
+    pthread_mutex_unlock(&lock1);
+    return n;
+}
+
 // Fonction de gestion des joueurs
 void *gestionClient(void *joueur_sock)
 {
@@ -172,8 +183,8 @@ void *gestionClient(void *joueur_sock)
     for (int partie = 1; partie <= nombre_partie; partie++)
     {
         isModifier = 0;
-        while (joueur_count != MAX_JOUEURS)
-            ;
+        while (nombre_joueurs_connectes() != MAX_JOUEURS)
+            usleep(10000);
 
         send(sock, "DEBUT", strlen("DEBUT"), 0);
         sleep(1);

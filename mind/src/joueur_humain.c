@@ -36,6 +36,7 @@ void *threadEnvoi(void *arg)
         }
         if (!valide)
             break;
+        usleep(10000); // attente du prochain signal sans occuper un cœur à 100 %
     }
     return NULL;
 }
