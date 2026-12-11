@@ -1,0 +1,18 @@
+# Dépendances Python du joueur robot (decision.py) et des scripts
+# de simulation / entraînement / analyse (scripts/).
+#
+#   python3 -m venv .venv && . .venv/bin/activate
+#   pip install -r mind/requirements.txt
+#
+# Le modèle fourni (scripts/modele_entrainement.joblib) a été sérialisé avec
+# XGBoost 2.1.3 : garder cette version pour le recharger sans avertissement.
+# « xgboost-cpu » installe le même module « xgboost », sans la dépendance
+# NCCL/CUDA du paquet « xgboost » sous Linux (roues Linux et Windows ;
+# sous macOS, remplacer par xgboost==2.1.3).
+numpy==2.3.0
+scipy==1.15.3
+pandas==2.3.0
+joblib==1.5.1
+scikit-learn==1.7.0
+xgboost-cpu==2.1.3
+matplotlib==3.10.0
