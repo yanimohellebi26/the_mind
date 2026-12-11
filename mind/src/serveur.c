@@ -199,7 +199,7 @@ void *gestionClient(void *joueur_sock)
                 sleep(1);
             }
             start_time = clock();
-            while ((taille = recv(sock, buffer, sizeof(buffer), 0)) > 0)
+            while ((taille = recv(sock, buffer, sizeof(buffer) - 1, 0)) > 0)
             {
                 end_time = clock();
                 buffer[taille] = '\0';
@@ -402,21 +402,27 @@ int main()
         char nom[250];
         char nombrepartie[250];
         memset(nom, 0, sizeof(nom));
-        recv(new_socket, nom, sizeof(nom), 0);
-        strncpy(joueurs_nom[joueur_count_nom], nom, 249);
-        joueurs_nom[joueur_count_nom][249] = '\0';
+        memset(nombrepartie, 0, sizeof(nombrepartie));
+        recv(new_socket, nom, sizeof(nom) - 1, 0);
+        snprintf(joueurs_nom[joueur_count_nom], sizeof(joueurs_nom[joueur_count_nom]), "%s", nom);
 
-        recv(new_socket, nombrepartie, sizeof(nombrepartie), 0);
+        recv(new_socket, nombrepartie, sizeof(nombrepartie) - 1, 0);
 
         pthread_mutex_lock(&lock1);
+        // Les statistiques sont dimensionnées pour MAX_PARTIES : on borne la
+        // valeur envoyée par le client pour ne pas écrire hors des tableaux.
         nombre_partie = atoi(nombrepartie);
+        if (nombre_partie < 1 || nombre_partie > MAX_PARTIES)
+            nombre_partie = MAX_PARTIES;
         joueurs[joueur_count++] = new_socket;
         joueur_count_nom++;
         active_joueurs++; // Incrémenter le nombre de joueurs actifs
         pthread_mutex_unlock(&lock1);
 
+        // On passe l'adresse de la case du tableau global, stable, et non celle
+        // de new_socket, réécrite par l'accept() suivant avant que le thread la lise.
         pthread_t thread;
-        pthread_create(&thread, NULL, gestionClient, &new_socket);
+        pthread_create(&thread, NULL, gestionClient, &joueurs[joueur_count - 1]);
         pthread_detach(thread);
 
         printf("Nouveau joueur connecté.\n");
@@ -437,8 +443,11 @@ int main()
     actualise_stats();
     affichage_stats();
     generation_fichier_stats();
-    system("../scripts/generate_report.sh"); // generate_report.sh déplacé dans scripts/
-    system("../scripts/scriptClassement.sh"); // scriptClassement.sh déplacé dans scripts/
+    // Rapport (gnuplot + pdflatex) et classement ; le serveur est lancé depuis bin/.
+    if (system("../scripts/generate_report.sh") != 0)
+        fprintf(stderr, "Avertissement : génération du rapport incomplète (gnuplot/pdflatex ?)\n");
+    if (system("../scripts/scriptClassement.sh") != 0)
+        fprintf(stderr, "Avertissement : mise à jour du classement impossible\n");
     printf("Tous les joueurs se sont déconnectés. Fermeture du serveur.\n");
     close(server_fd); // Fermer le serveur après la déconnexion de tous les joueurs
     return 0;

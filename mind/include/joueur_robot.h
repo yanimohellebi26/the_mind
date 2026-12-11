@@ -1,6 +1,10 @@
 #ifndef JOUEUR_ROBOT_H
 #define JOUEUR_ROBOT_H
 
+// Python.h doit être inclus avant les en-têtes standard.
+#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,7 +12,6 @@
 #include <pthread.h>
 #include <arpa/inet.h>
 #include <time.h>
-#include <python3.12/Python.h>
 
 // Définitions des constantes
 #define PORT 8080

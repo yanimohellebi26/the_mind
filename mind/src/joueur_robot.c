@@ -36,13 +36,27 @@ static int autre_joueur_connecte[3] = {0,0,0};
 static int other_player_deck[3][MAX_CARTES];
 static int other_player_count[3] = {0,0,0};
 
+// Ajoute (une seule fois) le dossier contenant decision.py au sys.path de
+// l'interpréteur embarqué. Par défaut "../src", le robot étant lancé depuis bin/ ;
+// la variable d'environnement THE_MIND_SRC permet de le changer.
+static void ajouter_dossier_decision(void) {
+    static int deja_fait = 0;
+    if (deja_fait) return;
+    const char *dossier = getenv("THE_MIND_SRC");
+    if (dossier == NULL || dossier[0] == '\0') dossier = "../src";
+    PyObject *sys_path = PySys_GetObject("path"); // référence empruntée
+    PyObject *chemin = PyUnicode_DecodeFSDefault(dossier);
+    if (sys_path != NULL && chemin != NULL) PyList_Append(sys_path, chemin);
+    Py_XDECREF(chemin);
+    deja_fait = 1;
+}
+
 double decision_jouer_ou_attendre(int derniere_carte, int plus_petite_carte, int nombre_joueurs) {
     PyObject *pName, *pModule, *pFunc;
     PyObject *pArgs, *pValue;
     double temps_attente = -1.0;
 
-    PyRun_SimpleString("import sys");
-    PyRun_SimpleString("sys.path.append('/home/yani/Bureau/the_mind/src')");
+    ajouter_dossier_decision();
 
     pName = PyUnicode_DecodeFSDefault("decision");
     pModule = PyImport_Import(pName);
@@ -50,9 +64,10 @@ double decision_jouer_ou_attendre(int derniere_carte, int plus_petite_carte, int
     if (pModule != NULL) {
         pFunc = PyObject_GetAttrString(pModule, "predict");
         if (pFunc && PyCallable_Check(pFunc)) {
+            // Même ordre que la signature Python : predict(derniere_carte, plus_petite_carte, num_players)
             pArgs = PyTuple_New(3);
-            PyTuple_SetItem(pArgs, 0, PyLong_FromLong(plus_petite_carte));
-            PyTuple_SetItem(pArgs, 1, PyLong_FromLong(derniere_carte));
+            PyTuple_SetItem(pArgs, 0, PyLong_FromLong(derniere_carte));
+            PyTuple_SetItem(pArgs, 1, PyLong_FromLong(plus_petite_carte));
             PyTuple_SetItem(pArgs, 2, PyLong_FromLong(nombre_joueurs));
 
             pValue = PyObject_CallObject(pFunc, pArgs);
@@ -150,7 +165,7 @@ void *threadReception(void *arg) {
     int len;
     while (valide) {
         memset(message, 0, sizeof(message));
-        len = recv(sockfd, message, sizeof(message), 0);
+        len = recv(sockfd, message, sizeof(message) - 1, 0);
         if (len > 0) {
             message[len] = '\0';
             if (strcmp(message, "SIGNAL") == 0) {
@@ -202,7 +217,7 @@ void *threadReception(void *arg) {
             } else {
                 char nom[250];
                 memset(nom, 0, sizeof(nom));
-                recv(sockfd, nom, sizeof(nom), 0);
+                recv(sockfd, nom, sizeof(nom) - 1, 0);
                 printf("%s a joué: %s \n", nom, message);
                 derniere_carte_jouee = atoi(message);
 

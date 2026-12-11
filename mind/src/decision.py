@@ -1,22 +1,42 @@
+"""Décision du joueur robot : temps d'attente prédit avant de jouer sa plus petite carte.
+
+Appelé depuis le C (joueur_robot.c) via l'interpréteur Python embarqué :
+    predict(derniere_carte, plus_petite_carte, num_players) -> float (secondes)
+"""
+import os
+from pathlib import Path
+
 import joblib
 import pandas as pd
-import numpy as np
 
-# Charger le modèle enregistré
-model = joblib.load('../scripts/modele_entrainement.joblib')
+COLONNES = ['carte_la_plus_petite', 'derniere_carte', 'nombre_joueurs']
 
-# Fonction de prédiction
+# Modèle cherché à côté du projet, quel que soit le dossier courant du robot ;
+# THE_MIND_MODELE permet d'en indiquer un autre.
+CHEMIN_MODELE = Path(os.environ.get(
+    'THE_MIND_MODELE',
+    Path(__file__).resolve().parent.parent / 'scripts' / 'modele_entrainement.joblib',
+))
+
+_modele = None
+
+
+def charger_modele():
+    """Charge le modèle une seule fois (au premier appel)."""
+    global _modele
+    if _modele is None:
+        _modele = joblib.load(CHEMIN_MODELE)
+    return _modele
+
+
+def construire_features(derniere_carte, plus_petite_carte, num_players):
+    """Ligne de features dans l'ordre des colonnes vues à l'entraînement."""
+    return pd.DataFrame(
+        [[plus_petite_carte, derniere_carte, num_players]], columns=COLONNES
+    )
+
+
 def predict(derniere_carte, plus_petite_carte, num_players):
-    # Créer un DataFrame avec les noms de colonnes
-    # Nouvelles données
-    new_data = np.array([[plus_petite_carte,derniere_carte,num_players]])
-    columns_expected = ['carte_la_plus_petite', 'derniere_carte', 'nombre_joueurs']
-    new_data_df = pd.DataFrame(new_data, columns=columns_expected)
-
-    # Vérification des colonnes
-    assert all(col in new_data_df.columns for col in columns_expected), "Les colonnes de la nouvelle donnée ne correspondent pas au modèle"
-
-    # Prédiction
-    predicted_wait_time = model.predict(new_data_df)
-    return predicted_wait_time[0]  # Retourner le temps d'attente prédit
-
+    """Temps d'attente prédit, en secondes."""
+    features = construire_features(derniere_carte, plus_petite_carte, num_players)
+    return float(charger_modele().predict(features)[0])

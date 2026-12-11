@@ -19,7 +19,8 @@ void *threadEnvoi(void *arg)
             int isVal = 0;
             while (!isVal)
             {
-                scanf("%s", carte);
+                if (scanf("%255s", carte) != 1)
+                    return NULL; // fin de l'entrée standard
                 int i = 0;
                 while (i < manche && !isVal)
                 {
@@ -47,7 +48,7 @@ void *threadReception(void *arg)
     {
         memset(message, 0, sizeof(message));
 
-        len = recv(sockfd, message, sizeof(message), 0);
+        len = recv(sockfd, message, sizeof(message) - 1, 0);
 
         if (len > 0)
         {
@@ -96,7 +97,7 @@ void *threadReception(void *arg)
                 char nom[250];
 
                 memset(nom, 0, sizeof(nom));
-                recv(sockfd, nom, sizeof(nom), 0);
+                recv(sockfd, nom, sizeof(nom) - 1, 0);
                 printf("%s a joué: %s \n", nom, message);
             }
         }
@@ -106,6 +107,7 @@ void *threadReception(void *arg)
             break;
         }
     }
+    return NULL;
 }
 int main()
 {
@@ -115,10 +117,12 @@ int main()
     srand(time(NULL));
     char nom[250];
     printf("Votre nom : ");
-    scanf("%s", &nom);
+    if (scanf("%249s", nom) != 1)
+        return EXIT_FAILURE;
     char partie[250];
     printf("nombre de partie : ");
-    scanf("%s", &partie);
+    if (scanf("%249s", partie) != 1)
+        return EXIT_FAILURE;
     /////////////////////
     if ((sockfd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
     {
