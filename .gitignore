@@ -1,0 +1,42 @@
+# --- C : binaires et objets ---
+mind/bin/
+build/
+*.o
+*.a
+*.so
+*.out
+*.dSYM/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+mind/mind/
+.pytest_cache/
+.ruff_cache/
+
+# --- Données régénérables (scripts/simulation.py) ---
+mind/scripts/donnees_simulation.csv
+mind/data/rapport.pdf
+*.war
+
+# --- LaTeX : fichiers intermédiaires ---
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# --- Éditeurs et système ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# --- Environnement ---
+.env
+.env.*
