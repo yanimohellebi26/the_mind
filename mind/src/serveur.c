@@ -71,8 +71,6 @@ void generation_fichier_stats()
         fprintf(file, "%d %d %d %.4f\n", i + 1, stats.manches_reussies[i], stats.valeurs_loupes[i], stats.temps_reaction_Partie[i]);
     }
 
-    stats.temps_reaction_moyen = total_manches > 0 ? stats.temps_reaction_moyen / total_manches : 0.0;
-
     // Ajouter un résumé des statistiques
     fprintf(file, "Total\t%d\t%d\t-\n", total_manches, total_valeurs_loupees);
     fprintf(file, "Meilleure Partie\t%d\t-\t%.4f\n", meilleure_partie, meilleur_temps);
@@ -92,6 +90,7 @@ void initialiser_stats()
         stats.manches_reussies[i] = 0;
         stats.valeurs_loupes[i] = 0;
         stats.temps_reaction_Partie[i] = 0;
+        stats.cartes_posees[i] = 0;
         for (int j = 0; j < MAX_MANCHES; j++)
             stats.temps_reaction[i][j] = 0.0;
     }
@@ -107,17 +106,26 @@ void actualise_stats()
     }
     stats.moyenne_carte_loupee = somme / nombre_partie;
     somme = 0.0;
+    int cartes = 0;
     for (int i = 0; i < nombre_partie; i++)
     {
         double somme_partie = 0;
         for (int j = 0; j < MAX_MANCHES; j++)
-        {
-            somme += stats.temps_reaction[i][j];
             somme_partie += stats.temps_reaction[i][j];
-        }
-        stats.temps_reaction_Partie[i] = somme_partie*1000;
+        stats.temps_reaction_Partie[i] = somme_partie;
+        somme += somme_partie;
+        cartes += stats.cartes_posees[i];
     }
-    stats.temps_reaction_moyen = somme / (nombre_partie * MAX_MANCHES);
+    stats.temps_reaction_moyen = cartes > 0 ? somme / cartes : 0.0;
+}
+
+// Secondes écoulées depuis debut, en temps réel. clock() mesurait le temps
+// processeur du serveur, presque nul pendant qu'il attend les cartes.
+static double secondes_depuis(const struct timespec *debut)
+{
+    struct timespec maintenant;
+    clock_gettime(CLOCK_MONOTONIC, &maintenant);
+    return (double)(maintenant.tv_sec - debut->tv_sec) + (maintenant.tv_nsec - debut->tv_nsec) / 1e9;
 }
 
 int genere()
@@ -212,7 +220,7 @@ void *gestionClient(void *joueur_sock)
         sleep(1);
         for (int manche = 1; manche <= MAX_MANCHES; manche++)
         {
-            clock_t start_time, end_time; // pour le temps de reaction;
+            struct timespec debut_manche; // pour le temps de réaction
 
             pthread_mutex_lock(&lock3);
             manche_valide = 1;
@@ -231,17 +239,18 @@ void *gestionClient(void *joueur_sock)
                 send(sock, &nombre, sizeof(nombre), 0);
                 sleep(1);
             }
-            start_time = clock();
+            clock_gettime(CLOCK_MONOTONIC, &debut_manche);
             while ((taille = recv(sock, buffer, sizeof(buffer) - 1, 0)) > 0)
             {
-                end_time = clock();
+                double delai = secondes_depuis(&debut_manche);
                 buffer[taille] = '\0';
 
                 pthread_mutex_lock(&lock4);
-                stats.temps_reaction[partie - 1][manche - 1] += ((double)(end_time - start_time) / CLOCKS_PER_SEC);
                 // Vérification si le joueur peut encore envoyer un message dans ce manche
                 if (cartes_envoyees < manche)
                 {
+                    stats.temps_reaction[partie - 1][manche - 1] += delai;
+                    stats.cartes_posees[partie - 1]++;
                     ////////////////////////////
                     cartes_jouees[carte_count++] = atoi(buffer);
                     ////////////////////////////
@@ -356,7 +365,7 @@ void affichage_stats()
 
     for (int i = 0; i < nombre_partie; i++)
     {
-        printf("Partie %d : %d manches réussies, valeur loupée : %d, temps de réaction : %.4f secondes\n",
+        printf("Partie %d : %d manches réussies, valeur loupée : %d, temps de réaction cumulé : %.4f secondes\n",
                i + 1, stats.manches_reussies[i], stats.valeurs_loupes[i], stats.temps_reaction_Partie[i]);
 
         total_manches += stats.manches_reussies[i];
@@ -380,7 +389,7 @@ void affichage_stats()
     printf("Nombre total de valeurs loupées : %d\n", total_valeurs_loupees);
     printf("Meilleure partie : Partie %d avec un temps de réaction de %.4f secondes\n", meilleure_partie, meilleur_temps);
     printf("Pire partie : Partie %d avec un temps de réaction de %.4f secondes\n", pire_partie, pire_temps);
-    printf("Temps de réaction moyen : %.4f secondes\n", stats.temps_reaction_moyen);
+    printf("Temps de réaction moyen par carte : %.4f secondes\n", stats.temps_reaction_moyen);
 }
 
 int main()

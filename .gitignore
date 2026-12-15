@@ -16,9 +16,10 @@ mind/mind/
 .pytest_cache/
 .ruff_cache/
 
-# --- Données régénérables (scripts/simulation.py) ---
+# --- Données régénérables (scripts/simulation.py, scripts/generate_report.sh) ---
 mind/scripts/donnees_simulation.csv
 mind/data/rapport.pdf
+mind/data/parties.dat
 *.war
 
 # --- LaTeX : fichiers intermédiaires ---

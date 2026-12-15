@@ -29,6 +29,10 @@ MAX_MANCHES = 5
 # Le serveur met environ 1 s à traiter une carte (il dort pendant la diffusion) :
 # au-delà, deux cartes d'un même joueur ne risquent pas d'arriver collées.
 PAUSE_ENTRE_CARTES = 1.5
+# Après la dernière carte distribuée, le serveur dort encore 1 s avant de lire
+# les cartes posées. Une carte posée pendant ce temps est traitée en retard, et
+# la suivante du même joueur part collée au nom (« Alice13 ») : on attend donc.
+PAUSE_APRES_DISTRIBUTION = 1.5
 DELAI = 60
 
 
@@ -167,6 +171,11 @@ def lire_stats(data):
     return parties, total
 
 
+def temps_de_reaction_moyen(data):
+    lignes = (data / 'stats.txt').read_text().splitlines()
+    return float(next(ligne.split('\t')[3] for ligne in lignes if ligne.startswith('Temps')))
+
+
 def test_partie_gagnee_quand_les_cartes_sont_posees_dans_l_ordre(serveur):
     alice = ClientTest(serveur, 'Alice', parties=1)
     bob = ClientTest(serveur, 'Bob', parties=1)
@@ -177,6 +186,7 @@ def test_partie_gagnee_quand_les_cartes_sont_posees_dans_l_ordre(serveur):
         assert main_alice[:2] == ('MAIN', manche)
         assert main_bob[:2] == ('MAIN', manche)
         cartes_alice += main_alice[2]
+        time.sleep(PAUSE_APRES_DISTRIBUTION)
         # Les deux joueurs coopèrent parfaitement : toutes les cartes dans l'ordre croissant.
         ordre = sorted([(c, alice) for c in main_alice[2]] + [(c, bob) for c in main_bob[2]],
                        key=lambda paire: paire[0])
@@ -193,6 +203,10 @@ def test_partie_gagnee_quand_les_cartes_sont_posees_dans_l_ordre(serveur):
     assert [p[:3] for p in parties] == [['1', str(MAX_MANCHES), '0']]
     assert total[:3] == ['Total', str(MAX_MANCHES), '0']
     assert (serveur.data / 'classement.txt').read_text() == f'2,{MAX_MANCHES}\n'
+    # Temps de réaction en secondes réelles : les 30 cartes ont été posées à
+    # PAUSE_ENTRE_CARTES d'intervalle (avec clock(), temps processeur, on lisait ~0).
+    assert float(parties[0][3]) > 10
+    assert 0.5 < temps_de_reaction_moyen(serveur.data) < DELAI
     # Chaque carte d'Alice a été diffusée à Bob, avec le nom d'Alice.
     assert sorted(carte for nom, carte in bob.vus if nom == 'Alice') == sorted(cartes_alice)
 

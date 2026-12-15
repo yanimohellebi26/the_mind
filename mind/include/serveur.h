@@ -24,9 +24,12 @@ typedef struct
     int manches_reussies[MAX_PARTIES];
     int valeurs_loupes[MAX_PARTIES];
     double moyenne_carte_loupee;
-    double temps_reaction[MAX_PARTIES][MAX_MANCHES];
-    double temps_reaction_Partie[MAX_PARTIES];
-    double temps_reaction_moyen;
+    // Temps de réaction, en secondes : pour chaque carte posée, le délai entre
+    // la distribution de la manche et la réception de la carte par le serveur.
+    double temps_reaction[MAX_PARTIES][MAX_MANCHES]; // somme des délais de la manche
+    double temps_reaction_Partie[MAX_PARTIES];       // somme des délais de la partie
+    int cartes_posees[MAX_PARTIES];                  // nombre de délais mesurés
+    double temps_reaction_moyen;                     // délai moyen par carte posée
 } Statistiques;
 
 // Variables globales
