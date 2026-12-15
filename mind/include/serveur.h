@@ -9,8 +9,9 @@
 #include <arpa/inet.h>
 #include <time.h>
 
+#include "reseau.h" // PORT, port_du_jeu()
+
 // Définitions des constantes
-#define PORT 8080
 #define MAX_JOUEURS 2
 #define MAX_MANCHES 5
 #define MAX_PARTIES 2
@@ -52,5 +53,7 @@ void actualise_stats();
 void affichage_stats();
 void *gestionClient(void *joueur_sock);
 int genere();
+int premiere_carte_mal_placee(const int *cartes, int n);
+int nombre_parties_demande(const char *texte);
 
 #endif // SERVER_H

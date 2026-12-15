@@ -270,9 +270,9 @@ int main(int argc, char *argv[]) {
     }
 
     serv_addr.sin_family = AF_INET;
-    serv_addr.sin_port = htons(PORT);
+    serv_addr.sin_port = htons(port_du_jeu());
 
-    if (inet_pton(AF_INET, "127.0.0.1", &serv_addr.sin_addr) <= 0) {
+    if (inet_pton(AF_INET, hote_du_jeu(), &serv_addr.sin_addr) <= 0) {
         perror("Adresse invalide / non supportée");
         return -1;
     }

@@ -9,8 +9,9 @@
 #include <arpa/inet.h>
 #include <time.h>
 
+#include "reseau.h" // PORT, port_du_jeu(), hote_du_jeu()
+
 // Définitions des constantes
-#define PORT 8080
 #define MAX_CARTES 50
 
 // Variables globales

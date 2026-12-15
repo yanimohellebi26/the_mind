@@ -154,6 +154,28 @@ int genere()
     return nombre;
 }
 
+// Règle de The Mind : les cartes doivent être posées dans l'ordre croissant.
+// Renvoie la première carte posée trop tôt (plus grande que la suivante),
+// ou 0 si les n cartes sont dans l'ordre (les cartes valent de 1 à MAX_CARTES).
+int premiere_carte_mal_placee(const int *cartes, int n)
+{
+    for (int i = 0; i < n - 1; i++)
+    {
+        if (cartes[i] > cartes[i + 1])
+            return cartes[i];
+    }
+    return 0;
+}
+
+// Nombre de parties demandé par un client. Les statistiques sont dimensionnées
+// pour MAX_PARTIES : une valeur absente ou hors de [1, MAX_PARTIES] donne
+// MAX_PARTIES, pour ne jamais écrire hors des tableaux.
+int nombre_parties_demande(const char *texte)
+{
+    int n = atoi(texte);
+    return (n >= 1 && n <= MAX_PARTIES) ? n : MAX_PARTIES;
+}
+
 // Lecture protégée de joueur_count. Une boucle « while (joueur_count != N); »
 // est compilée en -O2 comme une boucle infinie (la variable n'est relue qu'une
 // fois) : on passe par le mutex et on dort entre deux lectures.
@@ -259,14 +281,11 @@ void *gestionClient(void *joueur_sock)
                 printf("\n");
                 fflush(stdout);
 
-                for (int i = 0; i < carte_count - 1; i++)
+                int carte_loupee = premiere_carte_mal_placee(cartes_jouees, carte_count);
+                if (carte_loupee != 0)
                 {
-                    if (cartes_jouees[i] > cartes_jouees[i + 1])
-                    {
-                        manche_valide = 0;
-                        stats.valeurs_loupes[partie - 1] = cartes_jouees[i];
-                        break;
-                    }
+                    manche_valide = 0;
+                    stats.valeurs_loupes[partie - 1] = carte_loupee;
                 }
 
                 ///////////////////////
@@ -369,7 +388,10 @@ int main()
     int server_fd, new_socket;
     struct sockaddr_in address;
     int addrlen = sizeof(address);
+    const int port = port_du_jeu();
 
+    // Journal ligne par ligne, même redirigé vers un fichier ou un tube.
+    setvbuf(stdout, NULL, _IOLBF, 0);
     srand(time(NULL));
     //////////////////////
     for (int i = 0; i < MAX_CARTES; i++)
@@ -379,15 +401,18 @@ int main()
     }
     initialiser_stats();
     //////////////////////
-    if ((server_fd = socket(AF_INET, SOCK_STREAM, 0)) == 0)
+    if ((server_fd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
     {
         perror("Erreur de socket");
         exit(EXIT_FAILURE);
     }
+    // Relancer le serveur juste après une partie sans attendre la fin de TIME_WAIT.
+    int reutiliser = 1;
+    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reutiliser, sizeof(reutiliser));
 
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
-    address.sin_port = htons(PORT);
+    address.sin_port = htons(port);
 
     if (bind(server_fd, (struct sockaddr *)&address, sizeof(address)) < 0)
     {
@@ -400,7 +425,7 @@ int main()
         exit(EXIT_FAILURE);
     }
 
-    printf("Serveur en attente de connexions...\n");
+    printf("Serveur en attente de connexions sur le port %d...\n", port);
     while (joueur_count < MAX_JOUEURS)
     {
         if ((new_socket = accept(server_fd, (struct sockaddr *)&address, (socklen_t *)&addrlen)) < 0)
@@ -420,11 +445,7 @@ int main()
         recv(new_socket, nombrepartie, sizeof(nombrepartie) - 1, 0);
 
         pthread_mutex_lock(&lock1);
-        // Les statistiques sont dimensionnées pour MAX_PARTIES : on borne la
-        // valeur envoyée par le client pour ne pas écrire hors des tableaux.
-        nombre_partie = atoi(nombrepartie);
-        if (nombre_partie < 1 || nombre_partie > MAX_PARTIES)
-            nombre_partie = MAX_PARTIES;
+        nombre_partie = nombre_parties_demande(nombrepartie);
         joueurs[joueur_count++] = new_socket;
         joueur_count_nom++;
         active_joueurs++; // Incrémenter le nombre de joueurs actifs
