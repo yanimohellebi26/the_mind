@@ -1,42 +1,38 @@
-# The Mind — AI-Powered Multiplayer Card Game
+# The Mind — Networked Cooperative Card Game with a Robot Player
 
 ## Tagline
-Networked C implementation of "The Mind" with an XGBoost-trained robot player that approximates human coordination.
+Networked C implementation of the cooperative card game "The Mind", with a robot player that asks an XGBoost model how long to wait before playing.
 
 ## Description
-A networked implementation of the cooperative card game "The Mind" in C, featuring a multi-threaded TCP server with mutex-protected game state, human and robot clients. The robot player uses an XGBoost regression model trained on 10,000 simulated games to predict optimal play timing. Includes full statistics collection, analysis, and LaTeX report generation.
+A multi-threaded TCP server in C hosts two players: a terminal client for humans and a robot client with an SDL2 window. The robot calls a Python XGBoost model through the embedded Python interpreter to choose its wait time. The server collects per-game statistics and produces a leaderboard and a LaTeX report.
 
 ## Motivation
-A rigorous systems programming challenge combining TCP socket synchronization, concurrent state management, and statistical AI — training a machine to approximate human intuition.
+A systems-programming exercise (sockets, threads, synchronization) combined with a first attempt at teaching a machine the timing that human players rely on.
 
 ## Tech Stack
-- **Server/Client**: C, TCP Sockets, pthreads, mutexes
-- **AI/ML**: Python, XGBoost, scikit-learn, joblib
-- **Build**: Makefile
-- **Documentation**: LaTeX
+- **Server/Clients**: C, TCP sockets, pthreads, mutexes and condition variable, SDL2 / SDL_ttf
+- **Robot model**: Python C API, Python, XGBoost, scikit-learn, pandas, joblib
+- **Build and tests**: Makefile, C unit tests, pytest (including complete games against the real server)
+- **Reporting**: gnuplot, LaTeX
 
 ## Key Features
-- Multi-threaded TCP server with mutex-protected shared game state
-- Human and robot clients with separate decision logic
-- XGBoost regression model trained on 10,000 simulated games
-- Feature vector: card value, last played card, player count → predicted wait time
-- Full statistics collection, analysis, and LaTeX report generation
+- One thread per player; the last thread to finish a round judges the card order and wakes the others
+- Hand-written text/binary protocol over TCP
+- Robot client: smallest card first, wait time predicted by an XGBoost regressor (inputs: smallest card, last card played, number of players)
+- Training data from 10,000 simulated games; wait times in that simulation are random, so the model learns an average delay (documented limitation)
+- Per-game statistics, leaderboard and LaTeX report
 
 ## Skills Demonstrated
 - Systems programming in C (sockets, threads, synchronization)
-- Concurrent programming (mutexes, shared state)
-- Machine learning model training (XGBoost)
-- Network protocol design
-- Statistical analysis and report generation
+- Embedding Python in a C program
+- Training and serving a small ML model
+- End-to-end testing of a networked program
 
 ## Category
-`Systems Programming` · `AI/ML` · `Game` · `Networking` · `C`
+`Systems Programming` · `Networking` · `Game` · `C` · `Machine Learning`
 
 ## Status
-Complete
-
-## Complexity
-⭐⭐⭐⭐⭐ Advanced
+Playable; covered by regression tests
 
 ## Links
 - GitHub: https://github.com/yanimohellebi26/the_mind

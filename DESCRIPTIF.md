@@ -1,21 +1,33 @@
-# The Mind — AI-Powered Multiplayer Card Game
+# The Mind — Networked Cooperative Card Game with a Robot Player
 
 ## Description
 
-A networked implementation of The Mind — a cooperative card game where players must silently coordinate to play numbered cards in ascending order without communicating. The digital version adds a machine-learning player that has studied 10,000 simulated games to determine the statistically optimal moment to play each card.
+A networked implementation of The Mind, a cooperative card game where players must play their numbered
+cards in ascending order without talking: the only signal is how long each player waits before playing.
+The C server hosts two players; a human plays from the terminal, and a robot player with an SDL2 window
+asks an XGBoost model how many seconds to wait before playing its smallest card.
 
 ## What it brings
 
-The Mind is fundamentally a game about reading implicit signals and building shared intuition. Implementing it as a network game — with TCP socket synchronisation, mutex-protected game state, and an ML-trained robot opponent — turns it into a rigorous systems programming and machine learning challenge. The robot reveals how statistical intuition can approximate the human coordination the game is designed around.
+The game is a good systems-programming exercise: TCP sockets, one thread per player, and a mutex plus a
+condition variable so that the server judges a round only once every card has been played. The robot
+adds a hybrid C/Python component: the C client calls the Python model through the embedded interpreter.
 
 ## How it works
 
-The server is a C program that manages game state, enforces turn rules, and broadcasts state changes to all clients via TCP sockets with mutex locks for thread safety. Human clients connect through a terminal interface. The robot player is an XGBoost model trained on a simulation dataset of 10,000 games, where the feature vector encodes the current card value, round number, number of remaining cards, and historical timing patterns. A LaTeX statistical report documents win rates, reaction times, and failure modes.
+The server deals the cards, relays each played card to the other player, checks the ascending order at
+the end of each round, and writes per-game statistics (rounds won, card that caused the loss, reaction
+time), a leaderboard and a LaTeX report. The robot's model is an XGBoost regressor trained on 10,000
+simulated games; its inputs are the robot's smallest card, the last card played and the number of
+players. In that simulation the wait time is drawn at random (uniform between 1 and 15 s), so the model
+can only learn an average delay: learning the real timing would need recorded human games or a simulated
+reference strategy.
 
 ## Status
 
-✅ Complete — robot trained, multiplayer tested, full statistical report written.
+Playable: server, console client and robot client. Regression tests cover the server rules, the model
+interface, the training-data generator and complete games against the real server.
 
 ## Tech Stack
 
-`C` · `Python` · `XGBoost` · `scikit-learn` · `TCP Sockets` · `Mutexes` · `SDL2` · `LaTeX`
+`C` · `TCP sockets` · `pthreads` · `SDL2` · `Python C API` · `Python` · `XGBoost` · `scikit-learn` · `gnuplot` · `LaTeX`
