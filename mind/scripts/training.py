@@ -1,8 +1,8 @@
 import joblib
 import pandas as pd
 import xgboost as xgb
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_squared_error
+from sklearn.model_selection import train_test_split
 
 # Charger les données de simulation
 df_simulation = pd.read_csv('donnees_simulation.csv')

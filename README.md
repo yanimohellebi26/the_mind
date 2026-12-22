@@ -12,6 +12,10 @@ le seul signal est le temps que chacun laisse passer avant de jouer. Le projet s
 programmation système (sockets, threads, synchronisation) et pour une première tentative d'apprendre ce
 « bon moment » à une machine.
 
+![Fenêtre du robot au début de la manche 5 : ses cinq cartes face visible, celles de l'autre joueur face cachée, et au centre la dernière carte posée](mind/docs/partie-robot.png)
+
+*Fenêtre du robot au début de la manche 5, capturée pendant la partie jouée par la CI.*
+
 ## Règles de cette version
 
 - 2 joueurs ; à chaque manche, les cartes sont tirées sans remise entre 1 et 50.
