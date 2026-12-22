@@ -80,7 +80,7 @@ void interface_init_players() {
     players[0].connected = false;
 
     // Joueur 1 (haut droite)
-    players[1].base_x = WINDOW_WIDTH - 200;
+    players[1].base_x = WINDOW_WIDTH - 350; // 5 cartes de 60 px (marge comprise)
     players[1].base_y = 100;
     players[1].horizontal = 1;
     players[1].connected = false;
@@ -92,7 +92,7 @@ void interface_init_players() {
     players[2].connected = false;
 
     // Joueur 3 (bas droite)
-    players[3].base_x = WINDOW_WIDTH - 200;
+    players[3].base_x = WINDOW_WIDTH - 350;
     players[3].base_y = WINDOW_HEIGHT - 150;
     players[3].horizontal = 1;
     players[3].connected = false;

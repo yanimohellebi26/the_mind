@@ -71,8 +71,6 @@ void generation_fichier_stats()
         fprintf(file, "%d %d %d %.4f\n", i + 1, stats.manches_reussies[i], stats.valeurs_loupes[i], stats.temps_reaction_Partie[i]);
     }
 
-    stats.temps_reaction_moyen = total_manches > 0 ? stats.temps_reaction_moyen / total_manches : 0.0;
-
     // Ajouter un résumé des statistiques
     fprintf(file, "Total\t%d\t%d\t-\n", total_manches, total_valeurs_loupees);
     fprintf(file, "Meilleure Partie\t%d\t-\t%.4f\n", meilleure_partie, meilleur_temps);
@@ -92,6 +90,7 @@ void initialiser_stats()
         stats.manches_reussies[i] = 0;
         stats.valeurs_loupes[i] = 0;
         stats.temps_reaction_Partie[i] = 0;
+        stats.cartes_posees[i] = 0;
         for (int j = 0; j < MAX_MANCHES; j++)
             stats.temps_reaction[i][j] = 0.0;
     }
@@ -107,17 +106,26 @@ void actualise_stats()
     }
     stats.moyenne_carte_loupee = somme / nombre_partie;
     somme = 0.0;
+    int cartes = 0;
     for (int i = 0; i < nombre_partie; i++)
     {
         double somme_partie = 0;
         for (int j = 0; j < MAX_MANCHES; j++)
-        {
-            somme += stats.temps_reaction[i][j];
             somme_partie += stats.temps_reaction[i][j];
-        }
-        stats.temps_reaction_Partie[i] = somme_partie*1000;
+        stats.temps_reaction_Partie[i] = somme_partie;
+        somme += somme_partie;
+        cartes += stats.cartes_posees[i];
     }
-    stats.temps_reaction_moyen = somme / (nombre_partie * MAX_MANCHES);
+    stats.temps_reaction_moyen = cartes > 0 ? somme / cartes : 0.0;
+}
+
+// Secondes écoulées depuis debut, en temps réel. clock() mesurait le temps
+// processeur du serveur, presque nul pendant qu'il attend les cartes.
+static double secondes_depuis(const struct timespec *debut)
+{
+    struct timespec maintenant;
+    clock_gettime(CLOCK_MONOTONIC, &maintenant);
+    return (double)(maintenant.tv_sec - debut->tv_sec) + (maintenant.tv_nsec - debut->tv_nsec) / 1e9;
 }
 
 int genere()
@@ -152,6 +160,28 @@ int genere()
     }
 
     return nombre;
+}
+
+// Règle de The Mind : les cartes doivent être posées dans l'ordre croissant.
+// Renvoie la première carte posée trop tôt (plus grande que la suivante),
+// ou 0 si les n cartes sont dans l'ordre (les cartes valent de 1 à MAX_CARTES).
+int premiere_carte_mal_placee(const int *cartes, int n)
+{
+    for (int i = 0; i < n - 1; i++)
+    {
+        if (cartes[i] > cartes[i + 1])
+            return cartes[i];
+    }
+    return 0;
+}
+
+// Nombre de parties demandé par un client. Les statistiques sont dimensionnées
+// pour MAX_PARTIES : une valeur absente ou hors de [1, MAX_PARTIES] donne
+// MAX_PARTIES, pour ne jamais écrire hors des tableaux.
+int nombre_parties_demande(const char *texte)
+{
+    int n = atoi(texte);
+    return (n >= 1 && n <= MAX_PARTIES) ? n : MAX_PARTIES;
 }
 
 // Lecture protégée de joueur_count. Une boucle « while (joueur_count != N); »
@@ -190,7 +220,7 @@ void *gestionClient(void *joueur_sock)
         sleep(1);
         for (int manche = 1; manche <= MAX_MANCHES; manche++)
         {
-            clock_t start_time, end_time; // pour le temps de reaction;
+            struct timespec debut_manche; // pour le temps de réaction
 
             pthread_mutex_lock(&lock3);
             manche_valide = 1;
@@ -209,17 +239,18 @@ void *gestionClient(void *joueur_sock)
                 send(sock, &nombre, sizeof(nombre), 0);
                 sleep(1);
             }
-            start_time = clock();
+            clock_gettime(CLOCK_MONOTONIC, &debut_manche);
             while ((taille = recv(sock, buffer, sizeof(buffer) - 1, 0)) > 0)
             {
-                end_time = clock();
+                double delai = secondes_depuis(&debut_manche);
                 buffer[taille] = '\0';
 
                 pthread_mutex_lock(&lock4);
-                stats.temps_reaction[partie - 1][manche - 1] += ((double)(end_time - start_time) / CLOCKS_PER_SEC);
                 // Vérification si le joueur peut encore envoyer un message dans ce manche
                 if (cartes_envoyees < manche)
                 {
+                    stats.temps_reaction[partie - 1][manche - 1] += delai;
+                    stats.cartes_posees[partie - 1]++;
                     ////////////////////////////
                     cartes_jouees[carte_count++] = atoi(buffer);
                     ////////////////////////////
@@ -259,14 +290,11 @@ void *gestionClient(void *joueur_sock)
                 printf("\n");
                 fflush(stdout);
 
-                for (int i = 0; i < carte_count - 1; i++)
+                int carte_loupee = premiere_carte_mal_placee(cartes_jouees, carte_count);
+                if (carte_loupee != 0)
                 {
-                    if (cartes_jouees[i] > cartes_jouees[i + 1])
-                    {
-                        manche_valide = 0;
-                        stats.valeurs_loupes[partie - 1] = cartes_jouees[i];
-                        break;
-                    }
+                    manche_valide = 0;
+                    stats.valeurs_loupes[partie - 1] = carte_loupee;
                 }
 
                 ///////////////////////
@@ -337,7 +365,7 @@ void affichage_stats()
 
     for (int i = 0; i < nombre_partie; i++)
     {
-        printf("Partie %d : %d manches réussies, valeur loupée : %d, temps de réaction : %.4f secondes\n",
+        printf("Partie %d : %d manches réussies, valeur loupée : %d, temps de réaction cumulé : %.4f secondes\n",
                i + 1, stats.manches_reussies[i], stats.valeurs_loupes[i], stats.temps_reaction_Partie[i]);
 
         total_manches += stats.manches_reussies[i];
@@ -361,7 +389,7 @@ void affichage_stats()
     printf("Nombre total de valeurs loupées : %d\n", total_valeurs_loupees);
     printf("Meilleure partie : Partie %d avec un temps de réaction de %.4f secondes\n", meilleure_partie, meilleur_temps);
     printf("Pire partie : Partie %d avec un temps de réaction de %.4f secondes\n", pire_partie, pire_temps);
-    printf("Temps de réaction moyen : %.4f secondes\n", stats.temps_reaction_moyen);
+    printf("Temps de réaction moyen par carte : %.4f secondes\n", stats.temps_reaction_moyen);
 }
 
 int main()
@@ -369,7 +397,10 @@ int main()
     int server_fd, new_socket;
     struct sockaddr_in address;
     int addrlen = sizeof(address);
+    const int port = port_du_jeu();
 
+    // Journal ligne par ligne, même redirigé vers un fichier ou un tube.
+    setvbuf(stdout, NULL, _IOLBF, 0);
     srand(time(NULL));
     //////////////////////
     for (int i = 0; i < MAX_CARTES; i++)
@@ -379,15 +410,18 @@ int main()
     }
     initialiser_stats();
     //////////////////////
-    if ((server_fd = socket(AF_INET, SOCK_STREAM, 0)) == 0)
+    if ((server_fd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
     {
         perror("Erreur de socket");
         exit(EXIT_FAILURE);
     }
+    // Relancer le serveur juste après une partie sans attendre la fin de TIME_WAIT.
+    int reutiliser = 1;
+    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reutiliser, sizeof(reutiliser));
 
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
-    address.sin_port = htons(PORT);
+    address.sin_port = htons(port);
 
     if (bind(server_fd, (struct sockaddr *)&address, sizeof(address)) < 0)
     {
@@ -400,7 +434,7 @@ int main()
         exit(EXIT_FAILURE);
     }
 
-    printf("Serveur en attente de connexions...\n");
+    printf("Serveur en attente de connexions sur le port %d...\n", port);
     while (joueur_count < MAX_JOUEURS)
     {
         if ((new_socket = accept(server_fd, (struct sockaddr *)&address, (socklen_t *)&addrlen)) < 0)
@@ -420,11 +454,7 @@ int main()
         recv(new_socket, nombrepartie, sizeof(nombrepartie) - 1, 0);
 
         pthread_mutex_lock(&lock1);
-        // Les statistiques sont dimensionnées pour MAX_PARTIES : on borne la
-        // valeur envoyée par le client pour ne pas écrire hors des tableaux.
-        nombre_partie = atoi(nombrepartie);
-        if (nombre_partie < 1 || nombre_partie > MAX_PARTIES)
-            nombre_partie = MAX_PARTIES;
+        nombre_partie = nombre_parties_demande(nombrepartie);
         joueurs[joueur_count++] = new_socket;
         joueur_count_nom++;
         active_joueurs++; // Incrémenter le nombre de joueurs actifs

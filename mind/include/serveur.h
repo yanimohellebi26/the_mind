@@ -9,8 +9,9 @@
 #include <arpa/inet.h>
 #include <time.h>
 
+#include "reseau.h" // PORT, port_du_jeu()
+
 // Définitions des constantes
-#define PORT 8080
 #define MAX_JOUEURS 2
 #define MAX_MANCHES 5
 #define MAX_PARTIES 2
@@ -23,9 +24,12 @@ typedef struct
     int manches_reussies[MAX_PARTIES];
     int valeurs_loupes[MAX_PARTIES];
     double moyenne_carte_loupee;
-    double temps_reaction[MAX_PARTIES][MAX_MANCHES];
-    double temps_reaction_Partie[MAX_PARTIES];
-    double temps_reaction_moyen;
+    // Temps de réaction, en secondes : pour chaque carte posée, le délai entre
+    // la distribution de la manche et la réception de la carte par le serveur.
+    double temps_reaction[MAX_PARTIES][MAX_MANCHES]; // somme des délais de la manche
+    double temps_reaction_Partie[MAX_PARTIES];       // somme des délais de la partie
+    int cartes_posees[MAX_PARTIES];                  // nombre de délais mesurés
+    double temps_reaction_moyen;                     // délai moyen par carte posée
 } Statistiques;
 
 // Variables globales
@@ -52,5 +56,7 @@ void actualise_stats();
 void affichage_stats();
 void *gestionClient(void *joueur_sock);
 int genere();
+int premiere_carte_mal_placee(const int *cartes, int n);
+int nombre_parties_demande(const char *texte);
 
 #endif // SERVER_H

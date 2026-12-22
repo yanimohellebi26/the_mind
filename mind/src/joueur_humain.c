@@ -115,6 +115,8 @@ int main()
     struct sockaddr_in serv_addr;
     //////////////////////
 
+    // Affichage ligne par ligne, même quand la sortie est un tube.
+    setvbuf(stdout, NULL, _IOLBF, 0);
     srand(time(NULL));
     char nom[250];
     printf("Votre nom : ");
@@ -132,9 +134,9 @@ int main()
     }
 
     serv_addr.sin_family = AF_INET;
-    serv_addr.sin_port = htons(PORT);
+    serv_addr.sin_port = htons(port_du_jeu());
 
-    if (inet_pton(AF_INET, "127.0.0.1", &serv_addr.sin_addr) <= 0)
+    if (inet_pton(AF_INET, hote_du_jeu(), &serv_addr.sin_addr) <= 0)
     {
         perror("Adresse invalide/Non supportée");
         exit(EXIT_FAILURE);
