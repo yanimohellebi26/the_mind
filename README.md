@@ -1,5 +1,7 @@
 # The Mind — jeu de cartes coopératif en réseau, avec un joueur robot
 
+[![CI](https://github.com/yanimohellebi26/the_mind/actions/workflows/ci.yml/badge.svg)](https://github.com/yanimohellebi26/the_mind/actions/workflows/ci.yml)
+
 Implémentation en C du jeu de cartes coopératif *The Mind* : un serveur TCP multithread, un client console
 pour les humains et un joueur robot doté d'une interface SDL2. Avant chaque carte, le robot demande à un
 modèle XGBoost combien de secondes attendre ; le modèle est appelé depuis le C par l'interpréteur Python
@@ -144,6 +146,10 @@ make test
   protocole. Une partie jouée dans l'ordre est gagnée en 5 manches, avec des temps de réaction en secondes
   réelles ; une carte posée trop tôt fait perdre ; le client console `joueur_humain` joue deux parties de
   bout en bout. Le serveur espace ses envois d'une seconde : ces tests durent un peu plus de 2 minutes.
+  Une partie contre le vrai `joueur_robot` s'y ajoute si `make` l'a compilé et qu'un écran est disponible
+  (sinon elle est ignorée) : le robot doit poser toute sa main, de la plus petite carte à la plus grande.
+
+La CI GitHub Actions lance ruff et ces tests, puis compile le robot et joue la partie contre lui sous Xvfb.
 
 ## Le modèle du robot : ce qu'il apprend, et ses limites
 

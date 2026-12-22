@@ -6,7 +6,10 @@ Les clients de test parlent le protocole TCP du jeu :
   - après SIGNAL : un int (numéro de manche = nombre de cartes) puis les cartes,
     en int natifs de 4 octets ;
   - une carte posée par un autre joueur arrive en texte, suivie de son nom.
-Le serveur sépare ses envois par des sleep(1) : ces tests durent environ 2 minutes.
+Le serveur sépare ses envois par des sleep(1) : ces tests durent un peu plus de
+2 minutes, plus 3 à 4 minutes pour la partie contre le robot. Celle-ci demande
+bin/joueur_robot (« make ») et un écran (en CI : xvfb-run) ; si THE_MIND_CAPTURE
+désigne un dossier, des captures de la fenêtre du robot y sont enregistrées.
 """
 import os
 import queue
@@ -24,6 +27,7 @@ import pytest
 RACINE = Path(__file__).resolve().parent.parent
 SERVEUR = RACINE / 'bin' / 'serveur'
 HUMAIN = RACINE / 'bin' / 'joueur_humain'
+ROBOT = RACINE / 'bin' / 'joueur_robot'
 MOTS_CLES = {'DEBUT', 'GAGNE', 'PERDU', 'FIN', 'FINS'}
 MAX_MANCHES = 5
 # Le serveur met environ 1 s à traiter une carte (il dort pendant la diffusion) :
@@ -156,6 +160,12 @@ class ClientTest:
             elif evenement[0] != 'DEBUT':
                 return evenement
 
+    def attendre_carte(self):
+        """Attend la prochaine carte posée par un autre joueur (pendant une manche)."""
+        evenement = self._evenements.get(timeout=DELAI)
+        assert evenement[0] == 'JOUE', evenement
+        self.vus.append(evenement[1:])
+
     def jouer(self, carte):
         self.sock.sendall(str(carte).encode())
         time.sleep(PAUSE_ENTRE_CARTES)
@@ -283,3 +293,76 @@ def test_joueur_humain_en_console(serveur):
 
     parties, _ = lire_stats(serveur.data)
     assert [p[:2] for p in parties] == [['1', '0'], ['2', '0']]
+
+
+def capturer_ecran(nom):
+    """Capture de l'écran X dans $THE_MIND_CAPTURE/nom, si la variable est définie."""
+    dossier = os.environ.get('THE_MIND_CAPTURE')
+    if not dossier:
+        return
+    Path(dossier).mkdir(parents=True, exist_ok=True)
+    time.sleep(0.5)  # la fenêtre est redessinée toutes les 100 ms
+    try:
+        subprocess.run(['import', '-window', 'root', str(Path(dossier) / nom)], timeout=30, check=False)
+    except FileNotFoundError:
+        pass  # ImageMagick absent : pas de capture
+
+
+def test_robot_joue_ses_cartes_dans_l_ordre(serveur):
+    if not ROBOT.exists():
+        pytest.skip('bin/joueur_robot absent : lancer « make » (SDL2 et en-têtes Python requis)')
+    if not os.environ.get('DISPLAY'):
+        pytest.skip("pas d'écran pour la fenêtre SDL2 : lancer sous xvfb-run")
+    # Lancé depuis bin/, comme en jeu : le robot importe ../src/decision.py.
+    robot = subprocess.Popen(
+        [str(ROBOT), 'Robot'], cwd=ROBOT.parent, env=serveur.env, text=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    try:
+        ecran = SortieSurveillee(robot.stdout)
+        serveur.sortie.attendre('Nouveau joueur connecté')
+        # Bob se connecte en second : sa demande (1 partie) fixe la longueur de la session.
+        bob = ClientTest(serveur, 'Bob', parties=1)
+
+        manches = 0
+        evenement = bob.suivant()
+        while evenement[0] == 'MAIN':
+            _, manche, main_bob = evenement
+            ligne = ecran.attendre(r'carte1 : ').string
+            main_robot = [int(c) for c in re.findall(r'carte\d+ : (\d+)', ligne)]
+            assert len(main_robot) == manche
+            capturer_ecran(f'manche-{manche}-distribution.png')
+            time.sleep(PAUSE_APRES_DISTRIBUTION)
+
+            # Bob coopère : il pose chacune de ses cartes dès que le robot a posé
+            # toutes ses cartes plus petites.
+            debut = len(bob.vus)
+            for carte in sorted(main_bob):
+                plus_petites = sum(1 for c in main_robot if c < carte)
+                while sum(1 for nom, _ in bob.vus[debut:] if nom == 'Robot') < plus_petites:
+                    bob.attendre_carte()
+                bob.jouer(carte)
+            capturer_ecran(f'manche-{manche}-fin.png')
+
+            # Dernières cartes du robot, puis la manche suivante ou le résultat.
+            evenement = bob.suivant()
+            jouees_par_le_robot = [c for nom, c in bob.vus[debut:] if nom == 'Robot']
+            # Le robot pose toute sa main, toujours sa plus petite carte d'abord.
+            assert jouees_par_le_robot == sorted(main_robot)
+            # Délai prédit par le modèle XGBoost (-1 si l'appel Python a échoué).
+            delai = ecran.attendre(r'Robot réfléchit pendant (-?[\d.]+) secondes').group(1)
+            assert 0 < float(delai) < DELAI
+            manches += 1
+
+        assert evenement[0] in ('GAGNE', 'PERDU'), evenement
+        assert bob.suivant() == ('FIN',)
+        assert bob.suivant() == ('FINS',)
+        serveur.terminer()
+    finally:
+        if robot.poll() is None:
+            robot.kill()
+        robot.wait()
+
+    parties, _ = lire_stats(serveur.data)
+    reussies = manches if evenement[0] == 'GAGNE' else manches - 1
+    assert [p[:2] for p in parties] == [['1', str(reussies)]]
