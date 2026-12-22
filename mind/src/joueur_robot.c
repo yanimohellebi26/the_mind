@@ -189,13 +189,14 @@ void *threadReception(void *arg) {
                         char autre_nom[50];
                         snprintf(autre_nom, sizeof(autre_nom), "Joueur%d", p);
                         interface_player_connected(p, autre_nom);
-                        for (int i = 0; i < manche; i++) {
-                            other_player_deck[idx][i] = -1;  // cartes face cachée
-                        }
-                        other_player_count[idx] = manche;
-                        interface_update_player_cards(p, other_player_deck[idx], other_player_count[idx]);
                         autre_joueur_connecte[idx] = 1;
                     }
+                    // À chaque manche, l'autre joueur reçoit autant de cartes que le robot.
+                    for (int i = 0; i < manche; i++) {
+                        other_player_deck[idx][i] = -1;  // cartes face cachée
+                    }
+                    other_player_count[idx] = manche;
+                    interface_update_player_cards(p, other_player_deck[idx], other_player_count[idx]);
                 }
 
             } else if (strcmp(message, "GAGNE") == 0) {
@@ -240,8 +241,13 @@ void *threadReception(void *arg) {
                     other_player_index = 1;
                 }
 
-                interface_reveal_and_move_card(other_player_index, played_card);
-                interface_update_player_cards(other_player_index, other_player_deck[other_player_index - 1], other_player_count[other_player_index - 1]);
+                if (other_player_index != -1) {
+                    int idx = other_player_index - 1;
+                    // Une carte cachée de moins dans la main de ce joueur.
+                    if (other_player_count[idx] > 0) other_player_count[idx]--;
+                    interface_reveal_and_move_card(other_player_index, played_card);
+                    interface_update_player_cards(other_player_index, other_player_deck[idx], other_player_count[idx]);
+                }
             }
         }
     }
@@ -250,6 +256,9 @@ void *threadReception(void *arg) {
 
 int main(int argc, char *argv[]) {
     struct sockaddr_in serv_addr;
+
+    // Affichage ligne par ligne, même quand la sortie est un tube.
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     // Vous pouvez changer nbjoueur manuellement ici
     // nbjoueur = 4 par exemple si vous voulez 4 joueurs total
