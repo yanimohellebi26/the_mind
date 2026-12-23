@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>The Mind, jouer contre le robot</title>
+    <meta name="description" content="Jeu coopératif dans le navigateur : vous et un robot posez vos cartes dans l'ordre, sans parler." />
+    <meta name="theme-color" content="#0F2F38" />
+    <link rel="icon" href="/icone.svg" type="image/svg+xml" />
+  </head>
+  <body data-ecran="accueil">
+    <header class="barre">
+      <p class="manche" id="manche" hidden></p>
+      <div class="outils">
+        <button type="button" id="bouton-pause" class="outil" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+        </button>
+        <button type="button" id="bouton-son" class="outil">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="plein" d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" />
+            <path class="ondes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" />
+            <path class="croix" d="m16 9.500 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button type="button" id="bouton-langue" class="outil langue">EN</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="mer" id="mer">
+        <div class="eau" id="eau">
+          <svg class="crete" aria-hidden="true" width="100%" height="14">
+            <defs>
+              <pattern id="vagues" width="56" height="40" patternUnits="userSpaceOnUse">
+                <path d="M0 14V9C9 9 11 2 20 2s13 7 22 7 9 0 14 0v5z" />
+              </pattern>
+              <pattern id="vagues-lame" width="56" height="40" patternUnits="userSpaceOnUse">
+                <path d="M0 14V9C9 9 11 2 20 2s13 7 22 7 9 0 14 0v5z" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="14" fill="url(#vagues)" />
+          </svg>
+        </div>
+        <svg class="echelle" id="echelle" role="img"></svg>
+        <div class="fanions" id="fanions"></div>
+        <div class="repere" id="repere" hidden></div>
+        <p class="niveau" id="niveau" aria-hidden="true"></p>
+        <div class="balise" id="balise">
+          <svg viewBox="0 0 90 120" aria-hidden="true">
+            <circle class="halo" cx="45" cy="16" r="15" />
+            <circle class="feu" cx="45" cy="16" r="6" />
+            <path class="trait" d="M45 24v12M34 36h22M36 36 26 84M54 36l10 48M33 52l27 17M57 52 30 69" />
+            <path class="coque" d="M14 84h62l-8 20H22z" />
+          </svg>
+          <div class="balise-texte">
+            <p class="nom" id="robot-nom"></p>
+            <p id="robot-cartes"></p>
+          </div>
+        </div>
+        <div class="lame" aria-hidden="true">
+          <svg class="crete" width="100%" height="14"><rect width="100%" height="14" fill="url(#vagues-lame)" /></svg>
+          <b id="oubliee"></b>
+        </div>
+      </section>
+
+      <section class="quai" id="quai"></section>
+      <section class="feuille" id="feuille" hidden></section>
+    </main>
+
+    <p class="invisible" id="annonce" aria-live="polite"></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

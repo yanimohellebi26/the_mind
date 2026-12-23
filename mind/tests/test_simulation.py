@@ -1,5 +1,7 @@
 """Tests du simulateur (scripts/simulation.py) et de l'évaluation du robot."""
+import json
 import random
+from pathlib import Path
 
 import evaluer
 import exporter_table
@@ -38,3 +40,11 @@ def test_nouveau_modele_au_moins_aussi_bon_que_la_regle_fixe():
     gagnees_modele, _ = evaluer.mesurer(modele, None, parties)
     gagnees_regle, _ = evaluer.mesurer(simulation.regle_ecart, None, parties)
     assert evaluer.wilson(gagnees_modele, parties)[0] > evaluer.wilson(gagnees_regle, parties)[1]
+
+
+def test_table_de_la_version_web_a_jour():
+    pytest.importorskip('xgboost')
+    fichier = Path(__file__).resolve().parents[2] / 'web' / 'src' / 'robot-table.json'
+    for ligne_web, ligne in zip(json.loads(fichier.read_text())['rythmes'], exporter_table.calculer_table(), strict=True):
+        for rythmes_web, rythmes in zip(ligne_web, ligne, strict=True):
+            assert rythmes_web == pytest.approx(rythmes, abs=2e-4)

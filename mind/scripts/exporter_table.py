@@ -6,6 +6,7 @@ du rythme n'existe pas et table[0] n'a qu'une ligne. La version Web lit ce fichi
     python exporter_table.py          (ou « make table » depuis mind/)
 """
 import json
+import random
 from pathlib import Path
 
 from simulation import decision
@@ -32,9 +33,25 @@ def strategie_table(table):
     return attendre
 
 
+def exemples(nombre=300, graine=7):
+    """Délais de decision.predict sur des situations tirées au hasard, pour le test de la version Web."""
+    rng = random.Random(graine)
+    cas = []
+    for _ in range(nombre):
+        derniere = rng.randint(0, 48)
+        entrees = [derniere, rng.randint(derniere + 1, 50), 0.0, 0, 0]
+        n = rng.randint(0, 9)
+        if n:
+            ecarts = rng.randint(n, 25 * n)
+            entrees[2:] = [round(ecarts * rng.uniform(0.05, 9), 3), ecarts, n]
+        cas.append([*entrees, round(decision.predict(*entrees), 4)])
+    return cas
+
+
 if __name__ == '__main__':
-    sortie = Path(__file__).resolve().parents[2] / 'web' / 'src' / 'robot-table.json'
-    sortie.parent.mkdir(parents=True, exist_ok=True)
+    web = Path(__file__).resolve().parents[2] / 'web'
+    sortie = web / 'src' / 'robot-table.json'
+    (web / 'tests' / 'delais-python.json').write_text(json.dumps(exemples()) + '\n')
     sortie.write_text(json.dumps({
         'rythmeMin': decision.RYTHME_MIN,
         'pasParOctave': decision.PAS_PAR_OCTAVE,
