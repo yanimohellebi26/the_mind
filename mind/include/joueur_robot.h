@@ -29,7 +29,7 @@ extern int derniere_carte_jouee;
 
 // Fonctions
 int trouver_plus_petite_carte();
-double decision_jouer_ou_attendre(int derniere_carte, int plus_petite_carte, int nombre_joueurs);
+double decision_jouer_ou_attendre(int derniere_carte, int plus_petite_carte, double delais, int ecarts, int n);
 void *threadEnvoi(void *arg);
 void *threadReception(void *arg);
 

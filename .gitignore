@@ -38,6 +38,11 @@ mind/data/parties.dat
 *~
 .DS_Store
 
+# --- Version Web ---
+node_modules/
+web/dist/
+.vercel/
+
 # --- Environnement ---
 .env
 .env.*

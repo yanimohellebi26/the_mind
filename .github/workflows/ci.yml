@@ -13,6 +13,24 @@ defaults:
     working-directory: mind
 
 jobs:
+  web:
+    name: Version Web (types, tests, construction)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
   tests:
     name: Lint et tests (serveur, client console, Python)
     runs-on: ubuntu-24.04
@@ -43,9 +61,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libsdl2-dev libsdl2-ttf-dev \
-            python3-dev python3-venv fonts-dejavu-core xvfb xauth imagemagick
+            python3-dev python3-venv xvfb xauth imagemagick
       - name: Compilation complète (avertissements = erreurs)
         run: make CFLAGS="-O2 -Werror"
+      - name: Fenêtre du robot dessinée sans écran, en trois tailles
+        run: |
+          make test-interface APERCUS="$GITHUB_WORKSPACE/captures" CFLAGS="-O2 -Werror"
+          mogrify -format png "$GITHUB_WORKSPACE"/captures/*.bmp
+          rm "$GITHUB_WORKSPACE"/captures/*.bmp
       - name: Environnement Python du robot (même Python que l'interpréteur embarqué)
         run: |
           /usr/bin/python3 -m venv .venv
@@ -55,7 +78,7 @@ jobs:
           THE_MIND_CAPTURE: ${{ github.workspace }}/captures
         run: |
           export PYTHONPATH="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
-          xvfb-run -a -s "-screen 0 800x600x24" \
+          xvfb-run -a -s "-screen 0 960x640x24" \
             .venv/bin/python -m pytest tests/test_partie.py -k robot -v -rs
       - name: Captures de la fenêtre du robot
         if: always()

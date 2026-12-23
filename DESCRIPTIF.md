@@ -17,17 +17,23 @@ adds a hybrid C/Python component: the C client calls the Python model through th
 
 The server deals the cards, relays each played card to the other player, checks the ascending order at
 the end of each round, and writes per-game statistics (rounds won, card that caused the loss, reaction
-time), a leaderboard and a LaTeX report. The robot's model is an XGBoost regressor trained on 10,000
-simulated games; its inputs are the robot's smallest card, the last card played and the number of
-players. In that simulation the wait time is drawn at random (uniform between 1 and 15 s), so the model
-can only learn an average delay: learning the real timing would need recorded human games or a simulated
-reference strategy.
+time), a leaderboard and a LaTeX report. The robot's model is an XGBoost regressor trained on simulated
+games. From the waits it has observed, it estimates the other player's pace (seconds per point of gap
+between cards), and the robot waits that pace times its own gap. If the other player plays first, the
+robot wakes up and decides again.
+
+Against simulated partners of unknown pace (20,000 games), the robot wins 38.0% of games, versus 11.6%
+for a fixed rule of one second per point. A running average of the observed pace does as well (38.3%), and
+no human game was used for training or measurement.
+
+A TypeScript version in `web/` runs the same robot in the browser, from a table of the model's decisions:
+<https://the-mind-maree.vercel.app>.
 
 ## Status
 
-Playable: server, console client and robot client. Regression tests cover the server rules, the model
-interface, the training-data generator and complete games against the real server.
+Playable: browser version, server, console client and robot client. Regression tests cover the server
+rules, the model, the simulation, the browser version and complete games against the real server.
 
 ## Tech Stack
 
-`C` · `TCP sockets` · `pthreads` · `SDL2` · `Python C API` · `Python` · `XGBoost` · `scikit-learn` · `gnuplot` · `LaTeX`
+`C` · `TCP sockets` · `pthreads` · `SDL2` · `Python C API` · `Python` · `XGBoost` · `scikit-learn` · `TypeScript` · `Vite` · `gnuplot` · `LaTeX`
