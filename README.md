@@ -16,7 +16,7 @@ programmation système (sockets, threads, synchronisation) et pour apprendre ce 
 La version C est l'original. Une version Web en TypeScript (`web/`) en reprend les règles et le robot, pour essayer
 le jeu sans ouvrir trois terminaux. Projet étudiant, sans lien avec l'éditeur du jeu de société *The Mind*.
 
-![Version Web, manche 4 : l'eau est montée jusqu'au 14 le long de l'échelle graduée, la carte 17 du joueur est jouable en orange](mind/docs/version-web.png)
+![Version Web, manche 5 : l'eau est montée jusqu'au 34 le long de l'échelle graduée, la carte 37 du joueur est jouable en orange](mind/docs/version-web.png)
 
 *Version Web : l'eau monte jusqu'à la dernière carte posée.*
 
