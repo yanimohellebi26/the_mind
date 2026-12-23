@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/yanimohellebi26/the_mind/actions/workflows/ci.yml/badge.svg)](https://github.com/yanimohellebi26/the_mind/actions/workflows/ci.yml)
 
+**Jouer dans le navigateur : <https://the-mind-maree.vercel.app>**
+
 Implémentation en C du jeu de cartes coopératif *The Mind* : un serveur TCP multithread, un client console
 pour les humains et un joueur robot doté d'une interface SDL2. Avant chaque carte, le robot demande à un
 modèle XGBoost combien de secondes attendre, selon l'écart entre les cartes et le rythme observé chez l'autre
@@ -11,9 +13,16 @@ Dans *The Mind*, les joueurs doivent poser toutes leurs cartes dans l'ordre croi
 le seul signal est le temps que chacun laisse passer avant de jouer. Le projet sert de terrain pour la
 programmation système (sockets, threads, synchronisation) et pour apprendre ce « bon moment » à une machine.
 
-![Fenêtre du robot au début de la manche 5 : ses cinq cartes face visible, celles de l'autre joueur face cachée, et au centre la dernière carte posée](mind/docs/partie-robot.png)
+La version C est l'original. Une version Web en TypeScript (`web/`) en reprend les règles et le robot, pour essayer
+le jeu sans ouvrir trois terminaux. Projet étudiant, sans lien avec l'éditeur du jeu de société *The Mind*.
 
-*Fenêtre du robot au début de la manche 5, capturée pendant la partie jouée par la CI.*
+![Version Web, manche 3 : l'eau est montée jusqu'au 32 le long de l'échelle graduée, la carte 42 du joueur est jouable en orange](mind/docs/version-web.png)
+
+*Version Web : l'eau monte jusqu'à la dernière carte posée.*
+
+![Fenêtre SDL2 du robot : l'échelle de marée, les cartes déjà posées de chaque côté et la main du robot, sa prochaine carte en orange](mind/docs/partie-robot.png)
+
+*Fenêtre du robot dans la version C, capturée pendant la partie jouée par la CI.*
 
 ## Règles de cette version
 
@@ -55,8 +64,8 @@ causé l'échec et le temps de réaction (délai entre la distribution et la pos
 `scripts/generate_report.sh` (graphiques gnuplot et rapport LaTeX) et `scripts/scriptClassement.sh`.
 
 **Joueur robot** (`src/joueur_robot.c`, `src/interface.c`). Deux threads : l'un reçoit les messages du
-serveur et met à jour la fenêtre SDL2 (ses cartes face visible, celles de l'autre joueur face cachée, la
-dernière carte posée au centre) et mesure les attentes de l'autre joueur ; l'autre thread choisit sa plus petite
+serveur et met à jour la fenêtre SDL2 redimensionnable (sa main, la suite des cartes posées, le nombre de cartes
+de l'autre joueur) et mesure les attentes de l'autre joueur ; l'autre thread choisit sa plus petite
 carte, appelle `decision.predict(derniere_carte, plus_petite_carte, somme_delais, somme_ecarts, n)` par l'API C
 de Python, attend le temps prédit, puis joue. Si l'autre joueur pose une carte entre-temps, une variable de
 condition le réveille et il refait son choix.
@@ -89,7 +98,7 @@ sequenceDiagram
 
 ```bash
 # Compilateur ; SDL2 et en-têtes Python pour le robot
-sudo apt install build-essential pkg-config libsdl2-dev libsdl2-ttf-dev python3-dev fonts-dejavu-core
+sudo apt install build-essential pkg-config libsdl2-dev libsdl2-ttf-dev python3-dev
 # Facultatif : rapport PDF de fin de session
 sudo apt install gnuplot texlive-latex-base
 
@@ -132,6 +141,27 @@ Deux joueurs humains peuvent aussi jouer ensemble, dans deux terminaux.
 Pour réentraîner le modèle : `make modele` (quelques secondes sur CPU). `make evaluer` refait les mesures
 ci-dessous, `make donnees` écrit les décisions simulées dans un CSV.
 
+## Version Web
+
+```bash
+cd web
+npm ci
+npm run dev       # http://localhost:5173
+npm test          # moteur, robot et affichage
+npm run build     # dist/, fichiers statiques
+```
+
+- **Même robot.** Les entrées du modèle sont arrondies sur une grille, donc toutes ses décisions tiennent dans une
+  table : `make table` (dans `mind/`) l'écrit dans `web/src/robot-table.json`. Un test compare 300 délais à ceux de
+  `decision.predict`.
+- **Deux différences avec la version C.** Le temps va deux fois plus vite (0,5 s par point d'écart au départ), et la
+  partie s'arrête dès la carte posée trop tôt, sans attendre la fin de la manche.
+- **Le délai du robot reste secret.** Le moteur ne le donne pas à l'affichage. Un test joue la même manche avec
+  deux robots de délais différents et vérifie que la page et les sons sont identiques tant qu'aucun n'a joué.
+- La première manche montre un repère qui monte au bon rythme ; il disparaît ensuite. L'écran de fin trace
+  l'attente de chaque carte selon son écart, pour vous et pour le robot. La partie se met en pause quand l'onglet
+  est masqué.
+
 ## Tests
 
 ```bash
@@ -155,7 +185,11 @@ make test
   Une partie contre le vrai `joueur_robot` s'y ajoute si `make` l'a compilé et qu'un écran est disponible
   (sinon elle est ignorée) : le robot doit poser toute sa main, de la plus petite carte à la plus grande.
 
-La CI GitHub Actions lance ruff et ces tests, puis compile le robot et joue la partie contre lui sous Xvfb.
+- `tests/test_interface.c` (`make test-interface`) : dessine la fenêtre du robot sans écran, en trois tailles, et
+  vérifie que l'eau atteint la dernière carte posée.
+
+La CI GitHub Actions lance ruff et ces tests, ceux de la version Web, puis compile le robot et joue la partie contre
+lui sous Xvfb.
 
 ## Le modèle du robot : ce qu'il apprend, et ses limites
 
@@ -191,8 +225,9 @@ Ce que ces chiffres disent, et ne disent pas :
 ## Structure du dépôt
 
 ```
+web/                       version Web : moteur, robot, affichage, sons (TypeScript, Vite)
 mind/
-├── Makefile               make, make console, make test, make modele, make evaluer
+├── Makefile               make, make console, make test, make modele, make evaluer, make table
 ├── include/               en-têtes ; reseau.h : port et hôte du jeu
 ├── src/
 │   ├── serveur.c          serveur TCP multithread, statistiques
@@ -209,6 +244,7 @@ mind/
 │   ├── analyse.py         nuage de points des attentes simulées
 │   ├── generate_report.sh graphiques gnuplot et rapport LaTeX de fin de session
 │   └── scriptClassement.sh tri du classement
+├── assets/polices/        Barlow et Barlow Condensed
 ├── data/                  statistiques, classement et rapport de la dernière session
 └── tests/                 tests C, tests Python et parties de bout en bout
 ```
@@ -216,8 +252,9 @@ mind/
 ## Technologies
 
 C (gnu11) · sockets TCP · pthreads · SDL2 / SDL_ttf · API C de Python · Python · pandas · XGBoost ·
-scikit-learn · gnuplot · LaTeX · pytest
+scikit-learn · gnuplot · LaTeX · pytest · TypeScript · Vite · Vitest · Web Audio
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE) pour le code. Polices Barlow et Barlow Condensed de Jeremy Tribby, sous licence
+[OFL](mind/assets/polices/OFL.txt).

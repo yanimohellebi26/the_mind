@@ -2,36 +2,35 @@
 #define INTERFACE_H
 
 #include <stdbool.h>
-#include <SDL2/SDL.h>
 
-// Initialise la fenêtre, le renderer, la police, etc.
-void interface_init();
+// Ouvre la fenêtre (redimensionnable). Renvoie 0 si elle n'a pas pu être créée :
+// le robot joue alors sans affichage.
+int interface_init();
 
-// Initialise les positions et paramètres des 4 joueurs (appel après interface_init())
-void interface_init_players();
+// Les fonctions suivantes peuvent être appelées depuis n'importe quel thread.
 
-
-// Marque qu'un joueur est connecté, définit son nom, et le rend visible
-// playerIndex : 0 à 3
+// Rend un joueur visible et lui donne son nom (0 : le robot, 1 à 3 : les autres).
 void interface_player_connected(int playerIndex, const char *playerName);
 
-// Met à jour les cartes d'un joueur (playerIndex) avec un tableau de count cartes
-// Le robot (playerIndex = 0) verra ses cartes face visible (valeur)
-// Les autres joueurs verront leurs cartes face cachée (toute valeur, typiquement -1 ou 0 pour inconnu)
-void interface_update_player_cards(int playerIndex, int *cards, int count);
+// Main d'un joueur. Celle du robot est montrée ; pour les autres, seul le nombre de
+// cartes compte. Une carte à 0 a déjà été posée.
+void interface_update_player_cards(int playerIndex, const int *cards, int count);
 
-// Affiche un message global (ex: "Manche Gagnée")
+// Vide la suite des cartes posées et affiche le numéro de la manche.
+void interface_nouvelle_manche(int manche);
+
+// Affiche un message en haut de la fenêtre.
 void interface_affiche_message(const char *message);
 
-// Révèle une carte au centre (carte jouée par playerIndex) et affiche le message correspondant
-// Retire la carte de sa main (vous devez l'avoir fait côté logique), l'affiche au centre révélée
+// Même chose, sur fond orange : une carte a été posée trop tôt.
+void interface_partie_perdue(const char *message);
+
+// Ajoute une carte à la suite posée : l'eau monte jusqu'à elle.
 void interface_reveal_and_move_card(int playerIndex, int card);
 
-// Lance la boucle d'événements SDL (bloquante)
-// À appeler dans le thread principal
+// Boucle d'affichage, bloquante : à appeler dans le thread principal.
 void interface_run_loop();
 
-// Ferme et nettoie l'interface
 void interface_quit();
 
 #endif

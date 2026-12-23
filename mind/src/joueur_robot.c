@@ -32,7 +32,8 @@ int nbjoueur = 2; // Ajustez manuellement selon vos besoins (2 à 4 par exemple)
 
 // Pour chaque joueur autre que le robot, on gère un deck fictif
 // On suppose nbjoueur max = 4, donc 3 autres joueurs max
-static int autre_joueur_connecte[3] = {0,0,0}; 
+static int autre_joueur_connecte[3] = {0,0,0};
+static int autre_joueur_nomme[3] = {0,0,0};
 static int other_player_deck[3][MAX_CARTES];
 static int other_player_count[3] = {0,0,0};
 
@@ -231,6 +232,7 @@ void *threadReception(void *arg) {
                     printf("carte%d : %d  ", i + 1, mescartes[i]);
                 }
                 printf("\n");
+                interface_nouvelle_manche(manche);
                 interface_update_player_cards(0, mescartes, manche);
 
                 // Connecter et attribuer des decks face cachée aux autres joueurs
@@ -238,7 +240,7 @@ void *threadReception(void *arg) {
                     int idx = p - 1; // index dans autre_joueur_connecte
                     if (!autre_joueur_connecte[idx]) {
                         char autre_nom[50];
-                        snprintf(autre_nom, sizeof(autre_nom), "Joueur%d", p);
+                        snprintf(autre_nom, sizeof(autre_nom), "Joueur %d", p + 1);
                         interface_player_connected(p, autre_nom);
                         autre_joueur_connecte[idx] = 1;
                     }
@@ -258,24 +260,22 @@ void *threadReception(void *arg) {
                 pthread_mutex_unlock(&verrou);
 
             } else if (strcmp(message, "GAGNE") == 0) {
-                printf("Manche gagnée\n");
-                interface_affiche_message("Manche Gagnée !");
+                printf("Partie gagnée\n");
+                interface_affiche_message("Partie gagnée");
             } else if (strcmp(message, "DEBUT") == 0) {
                 printf("DEBUT DE PARTIE\n");
-                interface_affiche_message("Début de la Partie");
+                interface_affiche_message("Début de la partie");
             } else if (strcmp(message, "FIN") == 0) {
                 printf("FIN DE PARTIE\n");
-                interface_affiche_message("Fin de la Partie");
             } else if (strcmp(message, "PERDU") == 0) {
                 printf("Manche Perdue\n");
-                interface_affiche_message("Manche Perdue !");
+                interface_partie_perdue("Partie perdue");
             } else if (strcmp(message, "FINS") == 0) {
                 printf("C'est fini\n");
                 pthread_mutex_lock(&verrou);
                 valide = 0;
                 pthread_cond_signal(&changement);
                 pthread_mutex_unlock(&verrou);
-                interface_affiche_message("Partie Terminée");
                 break;
             } else {
                 // La table change dès maintenant : le nom n'arrive qu'une seconde plus tard.
@@ -306,6 +306,11 @@ void *threadReception(void *arg) {
                 }
 
                 if (other_player_index != -1) {
+                    // Le vrai nom n'est connu qu'à la première carte posée.
+                    if (nom[0] != '\0' && !autre_joueur_nomme[other_player_index - 1]) {
+                        interface_player_connected(other_player_index, nom);
+                        autre_joueur_nomme[other_player_index - 1] = 1;
+                    }
                     int idx = other_player_index - 1;
                     // Une carte cachée de moins dans la main de ce joueur.
                     if (other_player_count[idx] > 0) other_player_count[idx]--;
@@ -330,8 +335,7 @@ int main(int argc, char *argv[]) {
     // Vous pouvez aussi le lire depuis argv si vous le voulez
     // if (argc > 2) nbjoueur = atoi(argv[2]);
 
-    interface_init();
-    interface_init_players();
+    if (!interface_init()) fprintf(stderr, "Pas de fenêtre : le robot joue sans affichage\n");
 
     for (int i = 0; i < MAX_CARTES; i++) {
         mescartes[i] = 0;
