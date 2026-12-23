@@ -338,7 +338,7 @@ static void render_scene() {
     const Posee *derniere = etat.nb_posees ? &etat.posees[etat.nb_posees - 1] : NULL;
     const int marge = PX(30), cx = larg / 2, demi = PX(36);
     const int quai = haut - PX(150);
-    sommet = PX(38);
+    sommet = PX(66); // sous le message et les noms, même marée haute
     pied = quai - PX(34);
     int surface = niveau_y(derniere ? derniere->carte : 0);
 
@@ -350,7 +350,7 @@ static void render_scene() {
     // Dernière carte posée, en très grand, au ras de l'eau (ou juste dessous si elle est haute).
     int gauche = cx - demi - PX(24 + 36 + 26);
     if (derniere) {
-        bool dessus = surface > PX(190);
+        bool dessus = surface > PX(180);
         nombre(derniere->carte, PX(130), gauche, surface + (dessus ? -PX(52) : PX(66)), 2, dessus ? ECUME : PETROLE);
     }
 

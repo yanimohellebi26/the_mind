@@ -55,7 +55,9 @@ int main(int argc, char *argv[]) {
     capturer(dossier, "manche", 480, 400, 24);
     capturer(dossier, "manche", 1500, 800, 24);
 
+    const int reste[] = {0, 0, 31, 38, 0};
     interface_reveal_and_move_card(0, 47);
+    interface_update_player_cards(0, reste, 5);
     interface_partie_perdue("Partie perdue");
     capturer(dossier, "perdue", 960, 640, 47);
 

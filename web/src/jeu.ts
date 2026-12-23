@@ -12,6 +12,7 @@ const VOL = 320;
 const DISTRIBUTION = 900;
 const ENTRE_CARTES_LIBRES = 420;
 const LAME = 1500;
+const CALME = 900;
 const ECART_FANIONS = 27;
 const EXEMPLE: Pose[] = ([[7, 'vous'], [12, 'robot'], [23, 'vous']] as const).map(([carte, qui]) => (
   { carte, qui, manche: 0, ecart: 0, attente: 0, libre: false }));
@@ -114,7 +115,10 @@ export function monter(options: OptionsJeu = {}): () => void {
 
     id('fanions').innerHTML = poses.map((p, i) => (
       `<span class="fanion ${p.qui}${i === poses.length - 1 ? ' dernier' : ''}" data-carte="${p.carte}" style="top:${places.get(p.carte)!.toFixed(1)}px">${p.carte}</span>`)).join('');
-    id('niveau').textContent = niveau ? String(niveau) : '';
+    const chiffre = id('niveau');
+    chiffre.textContent = niveau ? String(niveau) : '';
+    // Eau trop haute pour écrire au-dessus : le chiffre passe sous la surface.
+    chiffre.classList.toggle('dessous', y(niveau) < chiffre.offsetHeight + 62);
     id('robot-nom').textContent = t.robot;
     id('robot-cartes').textContent = ecran === 'jeu' ? t.cartesRobot(cartesRobot) : '';
   }
@@ -324,7 +328,7 @@ export function monter(options: OptionsJeu = {}): () => void {
       quai.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
       id('annonce').textContent = t.reussie(partie.vue().manche);
       if (phase === 'entre') return;
-      await pause(LAME);
+      await pause(CALME);
     }
     ecran = 'fin';
     toutDessiner();

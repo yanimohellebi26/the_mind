@@ -99,6 +99,7 @@ main { flex: 1; display: flex; flex-direction: column; }
   right: calc(50% + var(--demi) + 56px); translate: 0 calc(-100% - 6px);
   font: 700 clamp(84px, 17vw, 230px)/0.76 var(--chiffres); letter-spacing: -0.02em;
 }
+.niveau.dessous { translate: 0 22px; color: var(--petrole); }
 .balise { left: calc(50% + var(--demi) + clamp(50px, 9vw, 150px)); display: flex; gap: 14px; color: var(--petrole); }
 .balise svg { width: clamp(66px, 8vw, 104px); margin-top: calc(clamp(66px, 8vw, 104px) * -1.18); overflow: visible; flex: none; }
 .balise .trait { stroke: var(--ecume); stroke-width: 4; fill: none; }
