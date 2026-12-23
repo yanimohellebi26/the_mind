@@ -67,7 +67,7 @@ export function dessinerFeuille(cadre: HTMLElement, historique: readonly Pose[],
   });
 
   const resume = attendues.map((p) => `${p.qui === 'vous' ? t.vous : t.leRobot} ${p.carte} : ${p.ecart} / ${p.attente.toFixed(1)} s`).join(' ; ');
-  cadre.innerHTML = `<figcaption><h2>${t.feuille}</h2><ul class="legende">${legende.join('')}</ul></figcaption>`
+  cadre.innerHTML = `<figcaption><ul class="legende">${legende.join('')}</ul></figcaption>`
     + `<svg class="graphique" viewBox="0 0 ${largeur} ${hauteur}" width="${largeur}" height="${hauteur}" role="img" aria-label="${t.feuille}. ${resume}">`
     + `<path class="fin" d="${fin.join('')}"/><path class="fort" d="${fort.join('')}"/>${chiffres.join('')}`
     + `<text class="axe" x="${x(maxX)}" y="${hauteur - 8}" text-anchor="end">${t.axeX}</text>`

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ECHELLE, Partie, rythmeMoyen, type Pose } from '../src/partie';
-import { distribuer, MAX_CARTES, MAX_MANCHES, premiereCarteMalPlacee, tirer } from '../src/regles';
+import { distribuer, gainDeLaManche, MAX_CARTES, MAX_MANCHES, premiereCarteMalPlacee, tirer } from '../src/regles';
 import { delaiDuRobot } from '../src/robot';
 import exemples from './delais-python.json';
 
@@ -65,28 +65,73 @@ describe('partie', () => {
       expect(p.vue().phase).toBe(m === MAX_MANCHES ? 'gagnee' : 'entre');
     }
     expect(p.reussies).toBe(MAX_MANCHES);
-    expect(poses).toHaveLength(2 * (1 + 2 + 3 + 4 + 5));
+    expect(poses).toHaveLength(MAX_MANCHES * (MAX_MANCHES + 1));
     expect(rythmeMoyen(poses, 'vous')).toBeCloseTo(ECHELLE, 1);
   });
 
-  it("s'arrête à la première carte posée trop tôt", () => {
-    // Le robot n'attend rien : il se trompe dès que sa carte est la plus grande.
-    for (let graine = 1; graine < 20; graine++) {
-      const { p, passer } = partie(() => 0, graine);
+  it('retire une vie, défausse les cartes oubliées et continue', () => {
+    // Le robot n'attend rien : il se trompe dès que vous avez une carte plus petite.
+    const { p, passer } = partie(() => 0, 5);
+    let fautes = 0;
+    for (let m = 1; m <= MAX_MANCHES && p.vue().phase !== 'perdue'; m++) {
       p.distribuer();
-      const [vous, robot] = distribuer(1, hasardFixe(graine));
+      const vies = p.vue().vies;
       p.lancer();
-      passer(1);
-      expect(p.vue().phase).toBe(robot[0] > vous[0] ? 'perdue' : 'entre');
-      if (robot[0] > vous[0]) {
-        expect(p.vue().faute).toMatchObject({ oubliee: vous[0], pose: { carte: robot[0], qui: 'robot' } });
-        expect(p.reussies).toBe(0);
+      while (p.vue().phase === 'manche' || p.vue().phase === 'arret') {
+        const avant = p.vue();
+        passer(1);
+        const v = p.vue();
+        if (v.phase === 'arret') {
+          fautes++;
+          expect(v.vies).toBe(avant.vies - 1);
+          expect(v.faute!.oubliees).toEqual(avant.main.filter((c) => c < v.faute!.pose.carte));
+          expect(v.main).toEqual(avant.main.filter((c) => c > v.faute!.pose.carte));
+          p.continuer();
+        }
       }
+      expect(p.vue().vies).toBeLessThanOrEqual(vies + 1);
     }
+    expect(fautes).toBeGreaterThanOrEqual(3);
+    expect(p.vue()).toMatchObject({ phase: 'perdue', vies: 0 });
+    expect(p.fautes).toHaveLength(fautes);
+  });
+
+  it("défausse la plus petite carte de chacun quand on lance une étoile", () => {
+    const { p, passer } = partie(() => 1000, 7);
+    p.distribuer(); p.lancer(); p.poser(); p.continuer();
+    p.distribuer(); p.lancer();
+    const avant = p.vue();
+    p.lancerEtoile();
+    const v = p.vue();
+    expect(v).toMatchObject({ phase: 'arret', etoiles: avant.etoiles - 1, cartesRobot: 1 });
+    expect(v.main).toEqual(avant.main.slice(1));
+    expect(v.niveau).toBeGreaterThan(0);
+    passer(999999);
+    expect(p.vue().phase).toBe('arret');
+    p.continuer();
+    expect(p.vue().phase).toBe('manche');
+    p.lancerEtoile();
+    expect(p.vue().etoiles).toBe(0);
+    expect(p.vue().phase).toBe('manche');
+  });
+
+  it('donne une étoile aux manches 2 et 5, une vie aux manches 3 et 6', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(gainDeLaManche)).toEqual([null, 'etoile', 'vie', null, 'etoile', 'vie', null]);
+  });
+
+  it('ralentit le robot quand il est parti trop tôt', () => {
+    const vu = { delais: 0, ecarts: 0, n: 0 };
+    let t = 0;
+    for (let graine = 1; graine < 30 && vu.n === 0; graine++) {
+      const p = new Partie({ horloge: () => t, hasard: hasardFixe(graine), robot: () => 10, observations: vu });
+      p.distribuer(); p.lancer(); t += 5000; p.avancer();
+    }
+    expect(vu.n).toBe(1);
+    expect(vu.delais).toBeGreaterThan(0);
   });
 
   it('suspend le temps du robot pendant la pause', () => {
-    const { p, poses, passer } = partie(() => 10);
+    const { p, poses, passer } = partie(() => 15);
     p.distribuer();
     p.lancer();
     passer(4000);
@@ -96,7 +141,7 @@ describe('partie', () => {
     expect(poses).toHaveLength(0);
     p.reprendre();
     expect(p.vue().ecoule).toBe(4);
-    passer(999);
+    passer(15 * ECHELLE * 1000 - 4001);
     expect(poses).toHaveLength(0);
     passer(2);
     expect(poses[0].qui).toBe('robot');
@@ -107,7 +152,7 @@ describe('partie', () => {
     const a = partie(() => 6);
     const b = partie(() => 40);
     for (const x of [a, b]) { x.p.distribuer(); x.p.lancer(); }
-    for (let t = 0; t < 2900; t += 100) {
+    for (let t = 0; t < 2300; t += 100) {
       a.passer(100);
       b.passer(100);
       expect(a.p.vue()).toEqual(b.p.vue());

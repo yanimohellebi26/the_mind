@@ -1,6 +1,17 @@
-// Règles de la version C (mind/src/serveur.c) : 2 joueurs, cartes de 1 à 50, 5 manches.
+// Base de la version C (mind/src/serveur.c) : 2 joueurs, cartes de 1 à 50, n cartes à la manche n.
+// La version Web ajoute ce que le jeu de société prévoit : des vies, des étoiles et des récompenses.
 export const MAX_CARTES = 50;
-export const MAX_MANCHES = 5;
+export const MAX_MANCHES = 8;
+export const VIES_DEPART = 3;
+export const ETOILES_DEPART = 1;
+
+export type Gain = 'vie' | 'etoile' | null;
+
+/** Récompense à la fin d'une manche, dans l'ordre du jeu de société. */
+export function gainDeLaManche(manche: number): Gain {
+  if (manche === 2 || manche === 5) return 'etoile';
+  return manche === 3 || manche === 6 ? 'vie' : null;
+}
 
 export type Hasard = () => number;
 

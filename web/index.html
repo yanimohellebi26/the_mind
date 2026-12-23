@@ -3,14 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>The Mind, jouer contre le robot</title>
+    <title>The Mind, une nuit avec le robot</title>
     <meta name="description" content="Jeu coopératif dans le navigateur : vous et un robot posez vos cartes dans l'ordre, sans parler." />
-    <meta name="theme-color" content="#0F2F38" />
+    <meta name="theme-color" content="#0A131C" />
+    <meta property="og:title" content="The Mind, une nuit avec le robot" />
+    <meta property="og:description" content="Posez vos cartes dans l'ordre avec un robot, sans dire un mot." />
+    <meta property="og:image" content="https://the-mind-maree.vercel.app/partage.jpg" />
     <link rel="icon" href="/icone.svg" type="image/svg+xml" />
   </head>
   <body data-ecran="accueil">
+    <div class="scene" id="scene" aria-hidden="true"></div>
     <header class="barre">
       <p class="manche" id="manche" hidden></p>
+      <p class="vies" id="vies" aria-hidden="true" hidden></p>
       <div class="outils">
         <button type="button" id="bouton-pause" class="outil" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
@@ -25,49 +30,30 @@
         <button type="button" id="bouton-langue" class="outil langue">EN</button>
       </div>
     </header>
-
     <main>
-      <section class="mer" id="mer">
-        <div class="eau" id="eau">
-          <svg class="crete" aria-hidden="true" width="100%" height="14">
-            <defs>
-              <pattern id="vagues" width="56" height="40" patternUnits="userSpaceOnUse">
-                <path d="M0 14V9C9 9 11 2 20 2s13 7 22 7 9 0 14 0v5z" />
-              </pattern>
-              <pattern id="vagues-lame" width="56" height="40" patternUnits="userSpaceOnUse">
-                <path d="M0 14V9C9 9 11 2 20 2s13 7 22 7 9 0 14 0v5z" />
-              </pattern>
-            </defs>
-            <rect width="100%" height="14" fill="url(#vagues)" />
-          </svg>
+      <section class="accueil" id="accueil">
+        <h1>The Mind</h1>
+        <p id="accroche"></p>
+        <div class="rangee">
+          <button type="button" class="principal" id="commencer"></button>
+          <p id="record" hidden></p>
         </div>
-        <svg class="echelle" id="echelle" role="img"></svg>
-        <div class="fanions" id="fanions"></div>
-        <div class="repere" id="repere" hidden></div>
-        <p class="niveau" id="niveau" aria-hidden="true"></p>
-        <div class="balise" id="balise">
-          <svg viewBox="0 0 90 120" aria-hidden="true">
-            <circle class="halo" cx="45" cy="16" r="15" />
-            <circle class="feu" cx="45" cy="16" r="6" />
-            <path class="trait" d="M45 24v12M34 36h22M36 36 26 84M54 36l10 48M33 52l27 17M57 52 30 69" />
-            <path class="coque" d="M14 84h62l-8 20H22z" />
-          </svg>
-          <div class="balise-texte">
-            <p class="nom" id="robot-nom"></p>
-            <p id="robot-cartes"></p>
-          </div>
-        </div>
-        <div class="lame" aria-hidden="true">
-          <svg class="crete" width="100%" height="14"><rect width="100%" height="14" fill="url(#vagues-lame)" /></svg>
-          <b id="oubliee"></b>
-        </div>
+        <p class="mention"><span id="mention"></span> <a id="source" href="https://github.com/yanimohellebi26/the_mind"></a></p>
       </section>
-
-      <section class="quai" id="quai"></section>
-      <section class="feuille" id="feuille" hidden></section>
+      <section class="jeu" id="jeu" hidden>
+        <p class="message" id="message" role="status"></p>
+        <p class="compte" id="compte" hidden><span id="compte-texte"></span> <b id="compte-nombre"></b></p>
+        <div class="actions">
+          <button type="button" id="poser" class="poser"></button>
+          <button type="button" id="etoile" class="etoile">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 14.700 9.300 22.500 12l-7.800 2.700L12 22.500l-2.700-7.800L1.500 12l7.800-2.700z" /></svg>
+            <span id="etoile-texte"></span>
+          </button>
+        </div>
+        <p class="etat" id="etat"></p>
+      </section>
+      <section class="panneau" id="panneau" hidden></section>
     </main>
-
-    <p class="invisible" id="annonce" aria-live="polite"></p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
