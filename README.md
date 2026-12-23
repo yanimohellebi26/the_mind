@@ -4,13 +4,12 @@
 
 Implémentation en C du jeu de cartes coopératif *The Mind* : un serveur TCP multithread, un client console
 pour les humains et un joueur robot doté d'une interface SDL2. Avant chaque carte, le robot demande à un
-modèle XGBoost combien de secondes attendre ; le modèle est appelé depuis le C par l'interpréteur Python
-embarqué.
+modèle XGBoost combien de secondes attendre, selon l'écart entre les cartes et le rythme observé chez l'autre
+joueur ; le modèle est appelé depuis le C par l'interpréteur Python embarqué.
 
 Dans *The Mind*, les joueurs doivent poser toutes leurs cartes dans l'ordre croissant sans se parler :
 le seul signal est le temps que chacun laisse passer avant de jouer. Le projet sert de terrain pour la
-programmation système (sockets, threads, synchronisation) et pour une première tentative d'apprendre ce
-« bon moment » à une machine.
+programmation système (sockets, threads, synchronisation) et pour apprendre ce « bon moment » à une machine.
 
 ![Fenêtre du robot au début de la manche 5 : ses cinq cartes face visible, celles de l'autre joueur face cachée, et au centre la dernière carte posée](mind/docs/partie-robot.png)
 
@@ -40,7 +39,7 @@ flowchart LR
   R <-->|TCP| S
   PY --> M[("modele_entrainement.joblib<br/>XGBoost")]
   subgraph Entrainement["Entraînement (scripts/)"]
-    SIM["simulation.py"] --> CSV[("donnees_simulation.csv")] --> TR["training.py"]
+    SIM["simulation.py<br/>parties avec horloge"] --> TR["training.py"]
   end
   TR --> M
   S --> ST[("data/stats.txt<br/>data/classement.txt")]
@@ -57,9 +56,10 @@ causé l'échec et le temps de réaction (délai entre la distribution et la pos
 
 **Joueur robot** (`src/joueur_robot.c`, `src/interface.c`). Deux threads : l'un reçoit les messages du
 serveur et met à jour la fenêtre SDL2 (ses cartes face visible, celles de l'autre joueur face cachée, la
-dernière carte posée au centre) ; l'autre choisit sa plus petite carte, appelle
-`decision.predict(derniere_carte, plus_petite_carte, nombre_joueurs)` par l'API C de Python, dort le
-temps prédit, puis joue.
+dernière carte posée au centre) et mesure les attentes de l'autre joueur ; l'autre thread choisit sa plus petite
+carte, appelle `decision.predict(derniere_carte, plus_petite_carte, somme_delais, somme_ecarts, n)` par l'API C
+de Python, attend le temps prédit, puis joue. Si l'autre joueur pose une carte entre-temps, une variable de
+condition le réveille et il refait son choix.
 
 **Joueur humain** (`src/joueur_humain.c`). Client console : il affiche la main et les cartes posées par
 les autres, et n'accepte que des valeurs présentes dans la main.
@@ -129,7 +129,8 @@ Deux joueurs humains peuvent aussi jouer ensemble, dans deux terminaux.
 | `THE_MIND_SRC` | dossier de `decision.py`, côté robot | `../src` |
 | `THE_MIND_MODELE` | modèle à charger | `scripts/modele_entrainement.joblib` |
 
-Pour régénérer les données et réentraîner le modèle : `make donnees`, puis `make modele`.
+Pour réentraîner le modèle : `make modele` (quelques secondes sur CPU). `make evaluer` refait les mesures
+ci-dessous, `make donnees` écrit les décisions simulées dans un CSV.
 
 ## Tests
 
@@ -143,9 +144,10 @@ make test
   différentes et comprises entre 1 et 50 ; une manche est perdue dès qu'une carte précède une plus
   petite ; le nombre de parties demandé par un client est borné (il dimensionne les tableaux de
   statistiques).
-- `tests/test_decision.py` : les features arrivent au modèle dans l'ordre des colonnes d'entraînement, le
-  modèle est trouvé quel que soit le dossier courant, et le modèle fourni renvoie un délai fini.
-- `tests/test_simulation.py` : cohérence des données d'entraînement générées.
+- `tests/test_decision.py` : le délai suit l'écart entre les cartes et le rythme observé, et le modèle est
+  trouvé quel que soit le dossier courant.
+- `tests/test_simulation.py` : cohérence des parties simulées ; le modèle fourni gagne plus souvent que la
+  règle fixe face à un partenaire au rythme inconnu.
 - `tests/test_partie.py` : parties complètes contre le vrai `bin/serveur` avec des clients qui parlent le
   protocole. Une partie jouée dans l'ordre est gagnée en 5 manches, avec des temps de réaction en secondes
   réelles ; une carte posée trop tôt fait perdre ; le client console `joueur_humain` joue deux parties de
@@ -157,23 +159,40 @@ La CI GitHub Actions lance ruff et ces tests, puis compile le robot et joue la p
 
 ## Le modèle du robot : ce qu'il apprend, et ses limites
 
-Le modèle est un `XGBRegressor` (100 arbres, profondeur 6). Ses entrées : la plus petite carte du robot, la
-dernière carte posée et le nombre de joueurs ; sa sortie : un temps d'attente en secondes. Il est entraîné
-sur `donnees_simulation.csv`, produit par `scripts/simulation.py` (10 000 parties simulées, cartes de 1 à
-100, 2 à 5 joueurs).
+Le modèle est un `XGBRegressor` (150 arbres, profondeur 4). Ses entrées : l'écart entre la plus petite carte du
+robot et la dernière posée, le rythme moyen observé chez l'autre joueur (secondes d'attente par point d'écart) et
+le nombre d'observations. Il prédit le rythme réel de ce joueur ; le robot attend ce rythme multiplié par l'écart.
+Il s'entraîne sur 20 000 parties simulées par passe, en deux passes, dont la seconde rejoue les décisions du
+premier modèle.
 
-Le temps d'attente de ces données simulées est tiré uniformément entre 1 et 15 secondes, indépendamment de
-la situation. Le modèle ne peut donc apprendre qu'un délai moyen, voisin de 8 secondes, et non le « bon
-moment » de jouer. Le robot respecte bien l'ordre de ses propres cartes, mais il ne règle pas son rythme
-sur l'écart entre sa carte et la dernière carte posée, ce que font les joueurs humains. Pour qu'il apprenne
-réellement, il faudrait l'entraîner sur des délais qui dépendent de cet écart : des parties humaines
-enregistrées, ou une stratégie de référence simulée.
+Le premier modèle du projet était entraîné sur des délais tirés au hasard entre 1 et 15 s : il attendait environ
+8 s dans tous les cas. Voici la part de parties gagnées (5 manches sans erreur), avec 20 000 parties par mesure et
+l'intervalle de confiance à 95 % :
+
+| Rythme du partenaire | Ancien modèle | Règle « 1 s par point » | Moyenne du rythme observé | Nouveau modèle |
+|---|---|---|---|---|
+| rapide, 0,5 s par point | 0,0 % | 0,5 % [0,4 ; 0,6] | 36,9 % [36,2 ; 37,5] | 35,0 % [34,3 ; 35,7] |
+| moyen, 1 s par point | 0,1 % | 57,5 % [56,8 ; 58,1] | 51,2 % [50,5 ; 51,9] | 49,6 % [48,9 ; 50,3] |
+| lent, 2 s par point | 0,0 % | 0,5 % [0,4 ; 0,6] | 31,0 % [30,4 ; 31,7] | 33,4 % [32,8 ; 34,1] |
+| **inconnu, de 1/3 à 3 s** | **0,0 %** | **11,6 %** [11,2 ; 12,1] | **38,3 %** [37,6 ; 38,9] | **38,0 %** [37,3 ; 38,7] |
+
+Ce que ces chiffres disent, et ne disent pas :
+
+- **Les partenaires sont simulés.** Ils attendent « rythme × écart » avec 15 % de bruit et gardent le même rythme
+  toute la partie. Aucune partie humaine n'a servi à l'entraînement ni à la mesure.
+- S'adapter au rythme de l'autre triple le taux de victoire par rapport à la règle fixe quand ce rythme est
+  inconnu. Si le partenaire suit exactement 1 s par point, la règle fixe reste meilleure.
+- **XGBoost n'apporte rien de mesurable face à une simple moyenne du rythme observé** : les deux intervalles se
+  recouvrent. Le gain vient de l'observation du partenaire, pas du modèle.
+- Avec 30 % de bruit, le nouveau modèle tombe à 14,9 % et la règle fixe à 6,2 %.
+- La mesure porte sur les décisions seules. Le vrai serveur ajoute jusqu'à 2 s pour relayer une carte, donc deux
+  cartes très proches restent difficiles à départager dans la version C.
 
 ## Structure du dépôt
 
 ```
 mind/
-├── Makefile               make, make console, make test, make donnees, make modele
+├── Makefile               make, make console, make test, make modele, make evaluer
 ├── include/               en-têtes ; reseau.h : port et hôte du jeu
 ├── src/
 │   ├── serveur.c          serveur TCP multithread, statistiques
@@ -182,9 +201,12 @@ mind/
 │   ├── interface.c        rendu SDL2 de la table
 │   └── decision.py        prédiction du délai par le modèle
 ├── scripts/
-│   ├── simulation.py      génère les données d'entraînement
+│   ├── simulation.py      parties simulées avec horloge et partenaire au rythme inconnu
 │   ├── training.py        entraîne et sauvegarde modele_entrainement.joblib
-│   ├── analyse.py         histogramme des délais simulés
+│   ├── evaluer.py         taux de victoire par stratégie, avec intervalle de confiance
+│   ├── exporter_table.py  décisions du modèle en JSON, pour la version Web
+│   ├── ancien_modele.json prédictions du premier modèle, pour la comparaison
+│   ├── analyse.py         nuage de points des attentes simulées
 │   ├── generate_report.sh graphiques gnuplot et rapport LaTeX de fin de session
 │   └── scriptClassement.sh tri du classement
 ├── data/                  statistiques, classement et rapport de la dernière session

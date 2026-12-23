@@ -38,7 +38,7 @@ HUMAIN       := $(BIN_DIR)/joueur_humain
 ROBOT        := $(BIN_DIR)/joueur_robot
 TEST_SERVEUR := $(BIN_DIR)/test_serveur
 
-.PHONY: all console test test-c test-py clean donnees modele
+.PHONY: all console test test-c test-py clean donnees modele evaluer table
 
 all: $(SERVEUR) $(HUMAIN) $(ROBOT)
 
@@ -76,6 +76,14 @@ donnees:
 
 modele:
 	cd scripts && $(PYTHON) training.py
+
+# Taux de victoire de l'ancien modèle, des règles et du nouveau modèle.
+evaluer:
+	cd scripts && $(PYTHON) evaluer.py
+
+# Décisions du modèle en JSON, lues par la version Web.
+table:
+	cd scripts && $(PYTHON) exporter_table.py
 
 clean:
 	rm -rf $(BIN_DIR)

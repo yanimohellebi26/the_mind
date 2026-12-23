@@ -1,70 +1,95 @@
-"""Génère le jeu de données d'entraînement du robot (donnees_simulation.csv).
+"""Parties simulées de The Mind, avec une horloge, pour entraîner et évaluer le robot.
 
-Chaque ligne décrit une situation du robot : sa plus petite carte, la dernière
-carte posée, le nombre de joueurs, et un temps d'attente. Ce temps est tiré au
-hasard (uniforme entre 1 et 15 s), indépendamment de la situation : le modèle
-entraîné sur ces données ne peut donc apprendre qu'un temps moyen.
+Le partenaire est simulé, ce n'est pas un humain enregistré. Il attend
+« rythme × écart » secondes, l'écart étant sa plus petite carte moins la dernière
+posée, avec un bruit multiplicatif : on estime une durée avec une erreur
+proportionnelle à cette durée. Son rythme ne change pas pendant la partie et le
+robot ne le connaît pas.
+
+À chaque carte posée, les deux joueurs repartent de zéro : c'est ce que fait
+joueur_robot.c, qui recommence son attente quand l'autre joueur pose une carte.
 
     python simulation.py          (ou « make donnees » depuis mind/)
 """
+import math
 import random
+import sys
+from pathlib import Path
 
 import pandas as pd
 
-# Nombre de parties à simuler
-N_PARTIES = 10000
-MAX_CARTES = 100
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
+import decision
+
+MAX_CARTES = 50
+MAX_MANCHES = 5
+BRUIT = 0.15
+# Rythmes possibles du partenaire, en secondes par point d'écart. L'intervalle est
+# centré (en échelle log) sur 1 s, le rythme de la règle fixe « délai = écart ».
+RYTHME_LENT = 3.0
+RYTHME_RAPIDE = 1 / 3
+N_PARTIES = 20000
+COLONNES = [*decision.COLONNES, 'rythme_partenaire']
 
 
-# Fonction pour simuler une partie
-def simuler_partie():
-    # Initialisation de la partie
-    joueurs = random.randint(2, 5)  # Nombre de joueurs aléatoire entre 2 et 5
-    cartes = list(range(1, MAX_CARTES + 1))  # Cartes de 1 à 100
-    random.shuffle(cartes)  # Mélanger les cartes
-    main_robot = cartes[:10]  # Le robot reçoit les 10 premières cartes
-    derniere_carte = -1  # Pas de carte jouée initialement
-    temps_attente = 0  # Temps d'attente initial à 0
-
-    data = []
-
-    # Simuler le déroulement de la partie
-    for i in range(10):  # La partie dure 10 tours
-        plus_petite_carte = min([card for card in main_robot if card > derniere_carte], default=101)
-
-        if plus_petite_carte == 101:
-            break  # Si aucune carte n'est jouable, fin de la partie
-
-        # Temps d'attente tiré au hasard, entre 1 et 15 secondes
-        temps_attente = random.uniform(1, 15)
-
-        # Ajouter les données de cette action à notre dataframe
-        data.append({
-            'carte_la_plus_petite': plus_petite_carte,
-            'derniere_carte': derniere_carte,
-            'nombre_joueurs': joueurs,
-            'temps_attente': temps_attente
-        })
-
-        # Mettre à jour la dernière carte jouée
-        derniere_carte = plus_petite_carte
-
-        # Retirer la carte jouée de la main du robot
-        main_robot.remove(plus_petite_carte)
-
-    return data
+def tirer_rythme(rng):
+    """Rythme inconnu : log-uniforme entre 1/3 et 3 secondes par point."""
+    return math.exp(rng.uniform(math.log(RYTHME_RAPIDE), math.log(RYTHME_LENT)))
 
 
-def simuler(n_parties=N_PARTIES):
-    """Simule n_parties et renvoie toutes les situations dans un DataFrame."""
-    toutes_les_donnees = []
+def regle_ecart(ecart, derniere, somme_delais, somme_ecarts, n):
+    """Règle fixe : une seconde par point d'écart."""
+    return float(ecart)
+
+
+def regle_adaptative(ecart, derniere, somme_delais, somme_ecarts, n):
+    """Sans apprentissage : l'écart multiplié par le rythme moyen observé (1 s au départ)."""
+    return ecart * (somme_delais / somme_ecarts if n else 1.0)
+
+
+def jouer_partie(rng, strategie, rythme, bruit=BRUIT, situations=None):
+    """Joue une partie et renvoie le nombre de manches réussies (5 = partie gagnée).
+
+    strategie(ecart, derniere, somme_delais, somme_ecarts, n) -> délai du robot (s).
+    Si situations est une liste, chaque décision du robot y est ajoutée.
+    """
+    somme_delais, somme_ecarts, n = 0.0, 0, 0
+    for manche in range(1, MAX_MANCHES + 1):
+        cartes = rng.sample(range(1, MAX_CARTES + 1), 2 * manche)
+        robot, partenaire = sorted(cartes[:manche]), sorted(cartes[manche:])
+        derniere = 0
+        # Dès qu'une main est vide, l'autre joueur pose le reste dans l'ordre.
+        while robot and partenaire:
+            ecart = robot[0] - derniere
+            if situations is not None:
+                situations.append((*decision.situation(ecart, somme_delais, somme_ecarts, n), rythme))
+            attente_robot = strategie(ecart, derniere, somme_delais, somme_ecarts, n)
+            ecart_partenaire = partenaire[0] - derniere
+            attente = rythme * ecart_partenaire * math.exp(rng.gauss(0, bruit))
+            if attente < attente_robot:
+                if partenaire[0] > robot[0]:
+                    return manche - 1
+                derniere = partenaire.pop(0)
+                somme_delais += attente
+                somme_ecarts += ecart_partenaire
+                n += 1
+            else:
+                if robot[0] > partenaire[0]:
+                    return manche - 1
+                derniere = robot.pop(0)
+    return MAX_MANCHES
+
+
+def simuler(n_parties=N_PARTIES, strategie=regle_adaptative, graine=0):
+    """Décisions rencontrées par le robot, avec le rythme réel du partenaire (la cible)."""
+    rng = random.Random(graine)
+    situations = []
     for _ in range(n_parties):
-        toutes_les_donnees.extend(simuler_partie())
-    return pd.DataFrame(toutes_les_donnees)
+        jouer_partie(rng, strategie, tirer_rythme(rng), situations=situations)
+    return pd.DataFrame(situations, columns=COLONNES)
 
 
 if __name__ == '__main__':
-    # Sauvegarder les données dans un fichier CSV
-    df_simulation = simuler()
-    df_simulation.to_csv('donnees_simulation.csv', index=False)
-    print("Simulation terminée et sauvegardée dans 'donnees_simulation.csv'.")
+    donnees = simuler()
+    donnees.to_csv(Path(__file__).with_name('donnees_simulation.csv'), index=False)
+    print(f"{len(donnees)} décisions enregistrées dans donnees_simulation.csv")

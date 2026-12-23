@@ -1,21 +1,40 @@
-"""Tests du générateur de données d'entraînement (scripts/simulation.py)."""
+"""Tests du simulateur (scripts/simulation.py) et de l'évaluation du robot."""
 import random
 
+import evaluer
+import exporter_table
+import pytest
 import simulation
 
 
 def test_donnees_simulees_coherentes():
-    random.seed(0)
-    n_parties = 200
+    df = simulation.simuler(200, graine=0)
 
-    df = simulation.simuler(n_parties)
+    assert list(df.columns) == simulation.COLONNES
+    assert len(df) >= 200  # au moins une décision par partie
+    assert df['ecart'].between(1, simulation.MAX_CARTES).all()
+    assert df['rythme_partenaire'].between(simulation.RYTHME_RAPIDE, simulation.RYTHME_LENT).all()
+    # Le rythme n'est inconnu (-1) que tant que rien n'a été observé.
+    assert ((df['rythme_observe'] == -1) == (df['observations'] == 0)).all()
 
-    assert list(df.columns) == ['carte_la_plus_petite', 'derniere_carte', 'nombre_joueurs', 'temps_attente']
-    # Le robot joue ses 10 cartes, une par tour, en partant de « aucune carte posée » (-1).
-    assert len(df) == 10 * n_parties
-    assert (df['derniere_carte'] == -1).sum() == n_parties
-    # Il joue toujours une carte plus grande que la précédente.
-    assert (df['carte_la_plus_petite'] > df['derniere_carte']).all()
-    assert df['carte_la_plus_petite'].between(1, simulation.MAX_CARTES).all()
-    assert df['nombre_joueurs'].between(2, 5).all()
-    assert df['temps_attente'].between(1, 15).all()
+
+def test_deux_joueurs_parfaits_gagnent_toujours():
+    # Même rythme et aucun bruit : la plus petite carte sort toujours la première.
+    rng = random.Random(0)
+    resultats = {simulation.jouer_partie(rng, simulation.regle_ecart, 1.0, bruit=0) for _ in range(300)}
+    assert resultats == {simulation.MAX_MANCHES}
+
+
+def test_intervalle_de_confiance():
+    bas, haut = evaluer.wilson(50, 100)
+    assert (bas, haut) == pytest.approx((0.404, 0.596), abs=0.001)
+    assert evaluer.wilson(0, 100)[0] == pytest.approx(0)
+
+
+def test_nouveau_modele_au_moins_aussi_bon_que_la_regle_fixe():
+    pytest.importorskip('xgboost')
+    parties = 2000
+    modele = exporter_table.strategie_table(exporter_table.calculer_table())
+    gagnees_modele, _ = evaluer.mesurer(modele, None, parties)
+    gagnees_regle, _ = evaluer.mesurer(simulation.regle_ecart, None, parties)
+    assert evaluer.wilson(gagnees_modele, parties)[0] > evaluer.wilson(gagnees_regle, parties)[1]
