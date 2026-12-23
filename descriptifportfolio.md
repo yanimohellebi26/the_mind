@@ -13,7 +13,7 @@ A systems-programming exercise (sockets, threads, synchronization) combined with
 - **Server/Clients**: C, TCP sockets, pthreads, mutexes and condition variable, SDL2 / SDL_ttf
 - **Robot model**: Python C API, Python, XGBoost, scikit-learn, pandas, joblib
 - **Build and tests**: Makefile, C unit tests, pytest (including complete games against the real server)
-- **Web version**: TypeScript, Vite, Vitest, Web Audio
+- **Web version**: TypeScript, three.js, Vite, Vitest, Web Audio
 - **Reporting**: gnuplot, LaTeX
 
 ## Key Features
@@ -21,7 +21,7 @@ A systems-programming exercise (sockets, threads, synchronization) combined with
 - Hand-written text/binary protocol over TCP
 - Robot client: smallest card first, wait time predicted by an XGBoost regressor (inputs: gap between cards, observed pace of the other player, number of observations)
 - Against simulated partners of unknown pace (20,000 games): 38.0% of games won, versus 11.6% for a fixed one-second-per-point rule; a running average of the observed pace does as well (38.3%), and no human game was used
-- Browser version: same rules and same model decisions, exported as a table and checked by a test
+- Browser version: a 3D table with the robot sitting across from you, eight rounds with lives and stars, and the same model decisions, exported as a table and checked by a test
 - Per-game statistics, leaderboard and LaTeX report
 
 ## Skills Demonstrated

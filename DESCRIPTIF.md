@@ -26,7 +26,8 @@ Against simulated partners of unknown pace (20,000 games), the robot wins 38.0% 
 for a fixed rule of one second per point. A running average of the observed pace does as well (38.3%), and
 no human game was used for training or measurement.
 
-A TypeScript version in `web/` runs the same robot in the browser, from a table of the model's decisions:
+A TypeScript and three.js version in `web/` seats you across the table from the same robot, driven by a table of
+the model's decisions. It adds the lives, stars and rewards of the board game, over eight rounds:
 <https://the-mind-maree.vercel.app>.
 
 ## Status
@@ -36,4 +37,4 @@ rules, the model, the simulation, the browser version and complete games against
 
 ## Tech Stack
 
-`C` · `TCP sockets` · `pthreads` · `SDL2` · `Python C API` · `Python` · `XGBoost` · `scikit-learn` · `TypeScript` · `Vite` · `gnuplot` · `LaTeX`
+`C` · `TCP sockets` · `pthreads` · `SDL2` · `Python C API` · `Python` · `XGBoost` · `scikit-learn` · `TypeScript` · `three.js` · `Vite` · `gnuplot` · `LaTeX`

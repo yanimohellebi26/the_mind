@@ -14,17 +14,17 @@ le seul signal est le temps que chacun laisse passer avant de jouer. Le projet s
 programmation système (sockets, threads, synchronisation) et pour apprendre ce « bon moment » à une machine.
 
 La version C est l'original. Une version Web en TypeScript (`web/`) en reprend les règles et le robot, pour essayer
-le jeu sans ouvrir trois terminaux. Projet étudiant, sans lien avec l'éditeur du jeu de société *The Mind*.
+le jeu sans ouvrir trois terminaux : une table en 3D, le robot assis en face, et une nuit à tenir. Projet étudiant, sans lien avec l'éditeur du jeu de société *The Mind*.
 
-![Version Web, manche 5 : l'eau est montée jusqu'au 34 le long de l'échelle graduée, la carte 37 du joueur est jouable en orange](mind/docs/version-web.png)
+![Version Web : le robot assis de l'autre côté de la table tient ses cartes, la dernière carte posée est sur le pupitre, votre main est au premier plan et les bougies comptent les vies](mind/docs/version-web.png)
 
-*Version Web : l'eau monte jusqu'à la dernière carte posée.*
+*Version Web : les bougies sont les vies, la nuit avance derrière la fenêtre à chaque manche.*
 
 ![Fenêtre SDL2 du robot : l'échelle de marée, les cartes déjà posées de chaque côté et la main du robot, sa prochaine carte en orange](mind/docs/partie-robot.png)
 
 *Fenêtre du robot dans la version C, capturée pendant la partie jouée par la CI.*
 
-## Règles de cette version
+## Règles de la version C
 
 - 2 joueurs ; à chaque manche, les cartes sont tirées sans remise entre 1 et 50.
 - Une partie compte 5 manches ; à la manche *n*, chaque joueur reçoit *n* cartes.
@@ -154,11 +154,17 @@ npm run build     # dist/, fichiers statiques
 - **Même robot.** Les entrées du modèle sont arrondies sur une grille, donc toutes ses décisions tiennent dans une
   table : `make table` (dans `mind/`) l'écrit dans `web/src/robot-table.json`. Un test compare 300 délais à ceux de
   `decision.predict`.
-- **Deux différences avec la version C.** Le temps va deux fois plus vite (0,5 s par point d'écart au départ), et la
-  partie s'arrête dès la carte posée trop tôt, sans attendre la fin de la manche.
+- **Règles plus proches du jeu de société.** Huit manches au lieu de cinq, trois vies et une étoile au départ. Une carte
+  posée trop tôt coûte une vie et fait défausser les cartes oubliées, puis la manche continue. Une étoile défausse la
+  plus petite carte de chacun. Les manches 2 et 5 donnent une étoile, les manches 3 et 6 une vie. Les cartes vont
+  toujours de 1 à 50, l'intervalle appris par le modèle, et le temps est accéléré (0,4 s pour 1 s du modèle).
+- **Scène en 3D** avec three.js : la pièce, le robot et ses bras articulés, les cartes et leurs dessins sont construits
+  par le code, sans image ni modèle importé. La définition baisse d'elle-même sur une machine lente. Sans WebGL, la
+  partie se joue avec les boutons et les textes.
 - **Le délai du robot reste secret.** Le moteur ne le donne pas à l'affichage. Un test joue la même manche avec
-  deux robots de délais différents et vérifie que la page et les sons sont identiques tant qu'aucun n'a joué.
-- La première manche montre un repère qui monte au bon rythme ; il disparaît ensuite. L'écran de fin trace
+  deux robots de délais différents et vérifie que la page, les sons et les ordres donnés à la scène 3D sont
+  identiques tant qu'aucun n'a joué.
+- La première manche affiche un compteur au bon rythme ; il disparaît ensuite. À la fin, un graphique facultatif trace
   l'attente de chaque carte selon son écart, pour vous et pour le robot. La partie se met en pause quand l'onglet
   est masqué.
 
@@ -210,7 +216,7 @@ l'intervalle de confiance à 95 % :
 | lent, 2 s par point | 0,0 % | 0,5 % [0,4 ; 0,6] | 31,0 % [30,4 ; 31,7] | 33,4 % [32,8 ; 34,1] |
 | **inconnu, de 1/3 à 3 s** | **0,0 %** | **11,6 %** [11,2 ; 12,1] | **38,3 %** [37,6 ; 38,9] | **38,0 %** [37,3 ; 38,7] |
 
-Ce que ces chiffres disent, et ne disent pas :
+Ces chiffres suivent les règles de la version C, sans vies ni étoiles. Ce qu'ils disent, et ne disent pas :
 
 - **Les partenaires sont simulés.** Ils attendent « rythme × écart » avec 15 % de bruit et gardent le même rythme
   toute la partie. Aucune partie humaine n'a servi à l'entraînement ni à la mesure.
@@ -252,7 +258,7 @@ mind/
 ## Technologies
 
 C (gnu11) · sockets TCP · pthreads · SDL2 / SDL_ttf · API C de Python · Python · pandas · XGBoost ·
-scikit-learn · gnuplot · LaTeX · pytest · TypeScript · Vite · Vitest · Web Audio
+scikit-learn · gnuplot · LaTeX · pytest · TypeScript · three.js · Vite · Vitest · Web Audio
 
 ## Licence
 
