@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/yanimohellebi26/the_mind/actions/workflows/ci.yml/badge.svg)](https://github.com/yanimohellebi26/the_mind/actions/workflows/ci.yml)
 
+> **In English.** In The Mind, players lay their cards in ascending order without speaking: the only clue is how long each one waits. The original version is a networked game in C with a robot player, and a second one runs in the browser. The robot learns its partner's pace and wins 38.0% of simulated games, against 11.6% with a fixed rule. A plain average of the pace does as well (38.3%), so the learned model brings nothing extra. [Play against it](https://the-mind-maree.vercel.app).
+
 **Jouer dans le navigateur : <https://the-mind-maree.vercel.app>**
 
 Implémentation en C du jeu de cartes coopératif *The Mind* : un serveur TCP multithread, un client console
