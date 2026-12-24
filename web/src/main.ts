@@ -11,7 +11,7 @@ async function chargerScene(): Promise<SceneDeJeu | null> {
   try {
     const [{ creerScene }] = await Promise.all([import('./scene/scene'), document.fonts.load('700 100px "Barlow Condensed"', '0123456789')]);
     const dire = (nom: string) => () => document.dispatchEvent(new Event(nom));
-    return creerScene(document.getElementById('scene')!, { surCarte: dire('table:carte'), surEtoile: dire('table:etoile') });
+    return creerScene(document.getElementById('scene')!, { surCarte: dire('table:carte'), surEtoile: dire('table:etoile'), bordTexte: () => document.getElementById('colonne')!.getBoundingClientRect().right });
   } catch {
     document.body.classList.add('sans-scene');
     return null;

@@ -211,7 +211,9 @@ export function monter(o: Options = {}): () => void {
       <details id="rythmes"><summary>${t().feuille}</summary><figure id="feuille"></figure></details>`, { rejouer: nouvellePartie, quitter: quitter });
     const details = el<HTMLDetailsElement>('rythmes');
     details.addEventListener('toggle', () => {
-      if (details.open) dessinerFeuille(el('feuille'), p.historique, p.fautes.at(-1) ?? null, t());
+      if (!details.open) return;
+      dessinerFeuille(el('feuille'), p.historique, p.fautes.at(-1) ?? null, t());
+      details.scrollIntoView({ block: 'nearest' });
     });
   }
 

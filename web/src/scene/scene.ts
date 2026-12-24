@@ -6,6 +6,7 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Etoile, Faute, Joueur, Vue } from '../partie';
 import { MAX_MANCHES, VIES_DEPART } from '../regles';
+import { BOUGIES_SERREES, cadrerSujet, champ, VUES } from './cadrage';
 import { Decor, etoileDeMetal } from './decor';
 import { RobotEnScene } from './robot';
 import { dosDeCarte, faceDeCarte } from './textures';
@@ -142,6 +143,8 @@ class Carte {
 interface Actions {
   surCarte: () => void;
   surEtoile: () => void;
+  /** Bord droit de la colonne de texte de l'accueil et de la fin, en pixels. */
+  bordTexte: () => number;
 }
 
 export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
@@ -192,8 +195,11 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
   const vise = new Vector3();
   const oeilVoulu = new Vector3();
   const viseVoulu = new Vector3();
+  const viesVoulues = new Vector3();
   let plan: Plan = 'accueil';
   let portrait = false;
+  const cadre = { zoom: 1, decalage: 0 };
+  const cadreVoulu = { zoom: 1, decalage: 0 };
   const souris = new Vector2();
   const pointeur = new Vector2(9, 9);
 
@@ -203,20 +209,24 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
     rendu.setSize(l, h);
     camera.aspect = l / h;
     portrait = l / h < 0.85;
-    camera.fov = portrait ? 56 : Math.max(42, 42 + (1.5 - l / h) * 14);
-    camera.updateProjectionMatrix();
+    camera.fov = portrait ? 56 : champ(l, h);
     choisirPlan();
   }
 
   function choisirPlan(): void {
-    const recul = plan === 'accueil' && !portrait ? 1.35 : 0;
-    decor.vies.position.set(recul * 1.3, 0, -recul);
-    if (plan === 'accueil') {
-      oeilVoulu.set(portrait ? 0 : -1.5, portrait ? 3.1 : 2.75, portrait ? 6.4 : 4.6);
-      viseVoulu.set(portrait ? -0.3 : -1.95, portrait ? 0.6 : 1.55, -4.2);
+    viesVoulues.set(0, 0, 0);
+    Object.assign(cadreVoulu, { zoom: 1, decalage: 0 });
+    if (plan !== 'table' && !portrait) {
+      viesVoulues.copy(BOUGIES_SERREES);
+      oeilVoulu.copy(VUES[plan].oeil);
+      viseVoulu.copy(VUES[plan].vise);
+      Object.assign(cadreVoulu, cadrerSujet(plan, hote.clientWidth || 1, hote.clientHeight || 1, actions.bordTexte()));
+    } else if (plan === 'accueil') {
+      oeilVoulu.set(0, 3.1, 6.4);
+      viseVoulu.set(-0.3, 0.6, -4.2);
     } else if (plan === 'fin') {
-      oeilVoulu.set(portrait ? -0.6 : -1.7, 3.0, portrait ? 6.6 : 5.4);
-      viseVoulu.set(portrait ? -1.3 : -3.5, portrait ? 0.4 : 2.15, -5);
+      oeilVoulu.set(-0.6, 3.0, 6.6);
+      viseVoulu.set(-1.3, 0.4, -5);
     } else {
       oeilVoulu.set(0, portrait ? 4.5 : 3.75, portrait ? 7.7 : 7.0);
       viseVoulu.set(0, portrait ? 0.9 : 1.08, -1.2);
@@ -425,6 +435,8 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
   cadrer();
   oeil.copy(oeilVoulu);
   vise.copy(viseVoulu);
+  decor.vies.position.copy(viesVoulues);
+  Object.assign(cadre, cadreVoulu);
 
   let vivant = true;
   let avant = performance.now();
@@ -477,6 +489,12 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
     const k = calme ? 1 : 1 - Math.exp(-2.6 * dt);
     oeil.lerp(oeilVoulu, k);
     vise.lerp(viseVoulu, k);
+    decor.vies.position.lerp(viesVoulues, k);
+    cadre.zoom += (cadreVoulu.zoom - cadre.zoom) * k;
+    cadre.decalage += (cadreVoulu.decalage - cadre.decalage) * k;
+    camera.zoom = cadre.zoom;
+    const { clientWidth: l, clientHeight: h } = hote;
+    camera.setViewOffset(l || 1, h || 1, -cadre.decalage, 0, l || 1, h || 1);
     const p = calme || portrait ? 0 : 1;
     camera.position.set(oeil.x + souris.x * 0.2 * p, oeil.y + souris.y * 0.1 * p, oeil.z);
     camera.lookAt(vise);
