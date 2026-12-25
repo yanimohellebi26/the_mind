@@ -99,11 +99,17 @@ export function sonDistribution(n: number): void {
 }
 
 /** La carte claque sur le pupitre ; une note monte avec la nuit. */
-export function sonPose(qui: 'vous' | 'robot', carte: number): void {
+export function sonPose(qui: 'vous' | 'robot', carte: number, retard = 0): void {
   const base = 196 * 2 ** (carte / 50);
-  carton(0.2, 0.9, qui === 'vous' ? 1500 : 2100);
-  note(qui === 'vous' ? 'sine' : 'triangle', base, base * 0.998, 0.2, 0.9, qui === 'vous' ? 0.26 : 0.2);
-  note('sine', base * 2, base * 1.996, 0.2, 0.5, 0.06);
+  carton(0.2 + retard, 0.9, qui === 'vous' ? 1500 : 2100);
+  note(qui === 'vous' ? 'sine' : 'triangle', base, base * 0.998, 0.2 + retard, 0.9, qui === 'vous' ? 0.26 : 0.2);
+  note('sine', base * 2, base * 1.996, 0.2 + retard, 0.5, 0.06);
+}
+
+/** Deux cartes qui se suivent : deux notes voisines qui se rejoignent. */
+export function sonJuste(retard = 0): void {
+  note('sine', 740, 783.99, 0.42 + retard, 1.1, 0.13);
+  note('sine', 830.6, 783.99, 0.42 + retard, 1.1, 0.13);
 }
 
 export function sonEtoile(): void {

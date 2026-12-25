@@ -156,7 +156,7 @@ export interface Regard {
   ouverture: number;
   x: number;
   y: number;
-  humeur: 'calme' | 'content' | 'desole' | 'surpris';
+  humeur: 'calme' | 'content' | 'desole' | 'surpris' | 'soulage';
 }
 
 /** Écran du robot : deux yeux dessinés, rien d'autre. */
@@ -186,6 +186,13 @@ export function ecranDuRobot(): { texture: CanvasTexture; dessiner: (r: Regard) 
         x.lineCap = 'round';
         x.beginPath();
         x.arc(0, 28, 50, Math.PI * 1.14, Math.PI * 1.86);
+        x.stroke();
+      } else if (r.humeur === 'soulage') {
+        // Paupières closes, le temps de souffler.
+        x.lineWidth = 20;
+        x.lineCap = 'round';
+        x.beginPath();
+        x.arc(0, -26, 48, Math.PI * 0.2, Math.PI * 0.8);
         x.stroke();
       } else {
         const h = Math.max(7, (r.humeur === 'surpris' ? 146 : 124) * r.ouverture);

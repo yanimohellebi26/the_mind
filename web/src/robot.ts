@@ -22,3 +22,17 @@ export const delaiDuRobot: Robot = (ecart, vu) => {
   const i = Math.floor(Math.log2(rythme / table.rythmeMin) * table.pasParOctave + 0.5);
   return e * lignes[Math.min(i, lignes.length - 1)][e - 1];
 };
+
+/** Poids, en cartes, des parties passées : assez pour s'en souvenir, assez peu pour changer d'avis. */
+export const MEMOIRE = 10;
+/** Rythmes gardés d'une partie à l'autre, en secondes du modèle par point : au-delà, la partie suivante serait injouable. */
+export const RYTHMES_GARDES = [0.5, 3] as const;
+
+/** Ce que le robot garde d'une partie à la suivante. */
+export function retenir(vu: Observations): Observations {
+  if (!(vu.n > 0 && vu.ecarts > 0 && vu.delais >= 0)) return { delais: 0, ecarts: 0, n: 0 };
+  const rythme = Math.min(RYTHMES_GARDES[1], Math.max(RYTHMES_GARDES[0], vu.delais / vu.ecarts));
+  const n = Math.min(vu.n, MEMOIRE);
+  const ecarts = (vu.ecarts * n) / vu.n;
+  return { delais: rythme * ecarts, ecarts, n };
+}

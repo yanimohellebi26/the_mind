@@ -1,17 +1,29 @@
 // Interface : relie le moteur, la scène 3D, les sons et les textes.
-import { dessinerFeuille } from './feuille';
+import { dessinerFeuille, dessinerNuit } from './feuille';
 import { ecrire, lire } from './memoire';
-import { ECHELLE, Partie, rythmeMoyen, type Etoile, type Faute, type Pose } from './partie';
-import { MAX_MANCHES, VIES_DEPART, type Hasard } from './regles';
-import type { Observations, Robot } from './robot';
+import { attentePourDix, heures, Partie, rythmeMoyen, type Etoile, type Faute, type Pose } from './partie';
+import { MAX_MANCHES, NUITS, type Hasard, type Nuit } from './regles';
+import { retenir, type Observations, type Robot } from './robot';
 import type { SceneDeJeu } from './scene/scene';
-import { basculerSon, preparerSon, sonActif, sonAube, sonDistribution, sonErreur, sonEtoile, sonPose, sonReussite } from './sons';
+import { basculerSon, preparerSon, sonActif, sonAube, sonDistribution, sonErreur, sonEtoile, sonJuste, sonPose, sonReussite } from './sons';
 import { textes, type Langue } from './textes';
 
-/** Secondes réelles par point du compteur de la première manche : le rythme de départ du robot. */
-const RYTHME_LECON = 1.1 * ECHELLE;
 const DUREE_DISTRIBUTION = 1500;
 const DUREE_ARRET = 2800;
+/** Une faute s'explique en deux phrases : on laisse le temps de les lire. */
+const DUREE_FAUTE = 3600;
+/** Écart entre deux cartes quand une main se vide d'un coup, en secondes. */
+const CASCADE = 0.22;
+
+/** Rythme gardé d'une visite à l'autre. Une valeur abîmée ne compte pas. */
+function lireRythme(): Observations {
+  try {
+    const { delais, ecarts, n } = JSON.parse(lire('rythme') ?? '{}') as Observations;
+    return retenir({ delais: Number(delais), ecarts: Number(ecarts), n: Number(n) });
+  } catch {
+    return retenir({ delais: 0, ecarts: 0, n: 0 });
+  }
+}
 
 interface Options {
   horloge?: () => number;
@@ -25,7 +37,11 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 export function monter(o: Options = {}): () => void {
   const horloge = o.horloge ?? (() => performance.now());
   const scene = o.scene ?? null;
-  const observations: Observations = { delais: 0, ecarts: 0, n: 0 };
+  let observations = lireRythme();
+  let nuit: Nuit = 'claire';
+  /** Attente du robot pour dix points au début de la partie : le compteur de la leçon va à ce rythme. */
+  let dixAuDepart = attentePourDix(observations);
+  let libres = 0;
   let langue: Langue = (lire('langue') as Langue | null) ?? (navigator.language?.startsWith('en') ? 'en' : 'fr');
   let partie: Partie | null = null;
   let message: () => string = () => '';
@@ -40,8 +56,9 @@ export function monter(o: Options = {}): () => void {
     minuteries.add(id);
   }
 
-  function dire(f: () => string): void {
+  function dire(f: () => string, annonce = false): void {
     message = f;
+    el('message').classList.toggle('annonce', annonce);
     el('message').textContent = f();
   }
 
@@ -57,10 +74,10 @@ export function monter(o: Options = {}): () => void {
     const etoile = el<HTMLButtonElement>('etoile');
     etoile.disabled = !active || v.etoiles === 0;
     etoile.hidden = v.etoiles === 0;
-    el('etoile-texte').textContent = t().etoile(v.etoiles);
+    el('etoile-texte').innerHTML = t().etoile(v.etoiles);
     el('bouton-pause').hidden = v.phase !== 'manche' || v.enPause;
     el('etat').textContent = t().etat(v.niveau, v.cartesRobot, v.vies);
-    const flammes = Math.max(v.vies, VIES_DEPART);
+    const flammes = Math.max(v.vies, NUITS[v.nuit].vies);
     el('vies').innerHTML = Array.from({ length: flammes }, (_, i) => `<svg viewBox="0 0 16 22" class="${i < v.vies ? '' : 'eteinte'}"><path d="M8 1c4 5 6 8 6 12a6 6 0 0 1-12 0c0-4 2-7 6-12z"/></svg>`).join('');
     scene?.synchroniser(v);
   }
@@ -71,6 +88,9 @@ export function monter(o: Options = {}): () => void {
     document.querySelector('meta[name=description]')?.setAttribute('content', t().description);
     el('accroche').textContent = t().accroche;
     el('commencer').textContent = t().commencer;
+    el('noire').textContent = t().noire;
+    el('noire-texte').textContent = t().noireTexte;
+    el('oublier').textContent = t().oublier;
     el('source').textContent = t().source;
     el('mention').textContent = t().mention;
     el('compte-texte').textContent = t().compte;
@@ -81,9 +101,11 @@ export function monter(o: Options = {}): () => void {
     const l = el('bouton-langue');
     l.textContent = langue === 'fr' ? 'EN' : 'FR';
     l.setAttribute('aria-label', t().langue);
-    const record = Number(lire('record') ?? 0);
-    el('record').hidden = record === 0;
-    el('record').textContent = record ? t().record(record) : '';
+    const records = (['claire', 'noire'] as const).filter((x) => record(x).manches > 0);
+    el('record').hidden = records.length === 0;
+    el('record').textContent = records.map((x) => t().record(x, record(x).manches, record(x).fautes)).join(' ');
+    el('souvenir').hidden = observations.n === 0;
+    el('souvenir-texte').textContent = observations.n ? t().souvenir(attentePourDix(observations)) : '';
     el('message').textContent = message();
     panneau?.();
     rafraichir();
@@ -116,12 +138,15 @@ export function monter(o: Options = {}): () => void {
     el(Object.keys(actions)[0]).focus({ preventScroll: true });
   }
 
-  function nouvellePartie(): void {
+  function nouvellePartie(choix: Nuit = nuit): void {
+    nuit = choix;
+    observations = retenir(observations);
+    dixAuDepart = attentePourDix(observations);
     preparerSon();
     fermerPanneau();
     for (const id of minuteries) clearTimeout(id);
     minuteries.clear();
-    partie = new Partie({ horloge, hasard: o.hasard, robot: o.robot, observations, surPose, surFaute, surEtoile });
+    partie = new Partie({ nuit, horloge, hasard: o.hasard, robot: o.robot, observations, surPose, surFaute, surEtoile });
     ecran('jeu');
     mancheSuivante();
   }
@@ -131,7 +156,7 @@ export function monter(o: Options = {}): () => void {
     fermerPanneau();
     partie.distribuer();
     const { manche, main } = partie.vue();
-    dire(manche === 1 ? () => t().lecon(main[0]) : manche === 2 ? () => t().lecon2 : manche === 3 ? () => t().leconEtoile : () => '');
+    dire(manche === 1 ? () => t().lecon(main[0]) : manche === 2 ? () => t().lecon2 : manche === 3 && nuit === 'claire' ? () => t().leconEtoile : () => '');
     sonDistribution(manche);
     rafraichir();
     apres(DUREE_DISTRIBUTION, () => {
@@ -142,16 +167,25 @@ export function monter(o: Options = {}): () => void {
   }
 
   function surPose(p: Pose): void {
-    scene?.posee(p.qui, p.carte);
-    sonPose(p.qui, p.carte);
-    if (p.manche > 1) dire(() => '');
+    // Une main vide laisse tomber le reste de l'autre : les cartes partent l'une après l'autre.
+    libres = p.libre ? libres + 1 : 0;
+    const retard = libres * CASCADE;
+    scene?.posee(p.qui, p.carte, retard);
+    sonPose(p.qui, p.carte, retard);
+    if (!p.juste) {
+      dire(() => '');
+      return;
+    }
+    scene?.juste();
+    sonJuste(retard);
+    dire(() => t().juste(p.carte));
   }
 
   function surFaute(f: Faute): void {
     scene?.fautive(f, f.pose.qui === 'vous' ? 'robot' : 'vous');
     sonErreur();
-    dire(() => t().faute(f));
-    apres(DUREE_ARRET, reprendreApresArret);
+    dire(() => t().faute(f), true);
+    apres(DUREE_FAUTE, reprendreApresArret);
   }
 
   function surEtoile(e: Etoile): void {
@@ -165,6 +199,7 @@ export function monter(o: Options = {}): () => void {
     if (!partie) return;
     dire(() => '');
     partie.continuer();
+    if (document.hidden) pause();
     apresCoup();
   }
 
@@ -173,18 +208,22 @@ export function monter(o: Options = {}): () => void {
     if (!partie) return;
     rafraichir();
     const v = partie.vue();
+    const cascade = libres * CASCADE * 1000;
     if (v.phase === 'entre') {
+      const p = partie;
       noterRecord(v.manche);
-      scene?.humeur('content');
+      // Après deux cartes à un point près, le robot souffle d'abord.
+      apres(p.historique.at(-1)?.juste ? 1300 : 0, () => scene?.humeur('content'));
       sonReussite();
-      apres(1300, () => ouvrirPanneau('entre', () => `<h2>${t().reussie(v.manche)}</h2><p>${t().gain(v.gain)}</p>
+      const heure = heures(p.historique, p.fautes, v.manche)[v.manche - 1];
+      apres(1300 + cascade, () => ouvrirPanneau('entre', () => `<h2>${t().reussie(v.manche)}</h2><p>${[t().bilanManche(heure.fautes, heure.justes), t().gain(v.gain)].filter(Boolean).join(' ')}</p>
         <button type="button" class="principal" id="suivante">${t().suivante(v.manche + 1)}</button>`, { suivante: mancheSuivante }));
     } else if (v.phase === 'gagnee') {
-      noterRecord(MAX_MANCHES);
+      noterRecord(MAX_MANCHES, partie.fautes.length);
       sonAube();
       ecran('fin');
       scene?.humeur('content');
-      apres(2600, fin);
+      apres(2600 + cascade, fin);
     } else if (v.phase === 'perdue') {
       noterRecord(partie.reussies);
       ecran('fin');
@@ -193,8 +232,26 @@ export function monter(o: Options = {}): () => void {
     }
   }
 
-  function noterRecord(n: number): void {
-    if (n > Number(lire('record') ?? 0)) ecrire('record', String(n));
+  const cle = (nom: string, x: Nuit) => (x === 'noire' ? `${nom}-noire` : nom);
+
+  function record(x: Nuit): { manches: number; fautes: number | null } {
+    const fautes = lire(cle('fautes', x));
+    return { manches: Number(lire(cle('record', x)) ?? 0), fautes: fautes === null ? null : Number(fautes) };
+  }
+
+  /** Une nuit entière se compare ensuite au nombre de fautes. */
+  function noterRecord(n: number, fautes: number | null = null): void {
+    ecrire('rythme', JSON.stringify(retenir(observations)));
+    const avant = record(nuit);
+    if (n > avant.manches) ecrire(cle('record', nuit), String(n));
+    if (fautes !== null && fautes < (avant.fautes ?? Infinity)) ecrire(cle('fautes', nuit), String(fautes));
+  }
+
+  function oublier(): void {
+    observations = retenir({ delais: 0, ecarts: 0, n: 0 });
+    ecrire('rythme', JSON.stringify(observations));
+    traduire();
+    el('commencer').focus({ preventScroll: true });
   }
 
   function fin(): void {
@@ -202,17 +259,23 @@ export function monter(o: Options = {}): () => void {
     if (!p) return;
     const v = p.vue();
     const gagnee = v.phase === 'gagnee';
-    const vous = rythmeMoyen(p.historique, 'vous');
-    const robot = rythmeMoyen(p.historique, 'robot');
+    // Le robot n'apprend rien d'une carte posée trop tôt : la phrase de fin non plus.
+    const vous = rythmeMoyen(p.historique.filter((x) => !p.fautes.some((f) => f.pose === x)), 'vous');
+    const dix = attentePourDix(p.observations);
+    const heuresJouees = heures(p.historique, p.fautes, v.manche);
+    const justes = heuresJouees.reduce((s, h) => s + h.justes, 0);
+    const autre: Nuit = nuit === 'claire' ? 'noire' : 'claire';
     ouvrirPanneau(`fin ${gagnee ? 'gagnee' : 'perdue'}`, () => `<h2>${gagnee ? t().gagnee : t().perdue(v.manche)}</h2>
       ${gagnee ? `<p>${t().gagneeTexte(p.fautes.length)}</p>` : ''}
-      ${vous !== null && robot !== null ? `<p>${t().proche(vous, robot)}</p>` : ''}
-      <div class="rangee"><button type="button" class="principal" id="rejouer">${t().rejouer}</button><button type="button" class="lien" id="quitter">${t().accueil}</button></div>
-      <details id="rythmes"><summary>${t().feuille}</summary><figure id="feuille"></figure></details>`, { rejouer: nouvellePartie, quitter: quitter });
+      ${dessinerNuit(heuresJouees, !gagnee, t())}
+      ${justes ? `<p>${t().justes(justes)}</p>` : ''}
+      ${vous !== null ? `<p>${t().appris(vous * 10, dixAuDepart, dix)}</p>` : ''}
+      <div class="rangee"><button type="button" class="principal" id="rejouer">${t().rejouer}</button><button type="button" class="secondaire" id="autre">${t().nuit[autre]}</button><button type="button" class="lien" id="quitter">${t().accueil}</button></div>
+      <details id="rythmes"><summary>${t().feuille}</summary><figure id="feuille"></figure></details>`, { rejouer: () => nouvellePartie(), autre: () => nouvellePartie(autre), quitter });
     const details = el<HTMLDetailsElement>('rythmes');
     details.addEventListener('toggle', () => {
       if (!details.open) return;
-      dessinerFeuille(el('feuille'), p.historique, p.fautes.at(-1) ?? null, t());
+      dessinerFeuille(el('feuille'), p.historique, p.fautes, t());
       details.scrollIntoView({ block: 'nearest' });
     });
   }
@@ -256,7 +319,7 @@ export function monter(o: Options = {}): () => void {
     }
     const v = partie.vue();
     const visible = v.manche === 1 && v.phase === 'manche';
-    const compte = visible ? Math.min(50, v.niveau + Math.floor(v.ecoule / RYTHME_LECON)) : -1;
+    const compte = visible ? Math.min(50, v.niveau + Math.floor((v.ecoule / dixAuDepart) * 10)) : -1;
     if (compte !== compteVu) {
       compteVu = compte;
       el('compte').hidden = !visible;
@@ -274,7 +337,9 @@ export function monter(o: Options = {}): () => void {
   }
   const cachee = () => { if (document.hidden) pause(); };
 
-  el('commencer').onclick = nouvellePartie;
+  el('commencer').onclick = () => nouvellePartie('claire');
+  el('noire').onclick = () => nouvellePartie('noire');
+  el('oublier').onclick = oublier;
   el('poser').onclick = poser;
   el('etoile').onclick = etoile;
   el('bouton-pause').onclick = pause;

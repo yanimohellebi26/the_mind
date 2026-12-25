@@ -81,6 +81,9 @@ class Bras {
 
 export type Humeur = Regard['humeur'];
 
+/** Où il regarde en attendant : vous, ses cartes, la pile, la fenêtre, votre main. */
+const REGARDS = [[0, 0.1], [0.85, 0.6], [0, 0.8], [-0.95, -0.5], [0, 0.1], [0.15, 0.45]] as const;
+
 export class RobotEnScene {
   readonly groupe = new Group();
   readonly droite: Bras;
@@ -94,6 +97,11 @@ export class RobotEnScene {
   #finHumeur = 0;
   #clin = 2;
   #penche = 0;
+  #attention = 0;
+  #tour = 0;
+  #affaisse = 0;
+  /** Pendant une manche, son regard se promène. */
+  attend = false;
   #temps = 0;
 
   constructor(reposDroite: Vector3, reposGauche: Vector3) {
@@ -134,21 +142,39 @@ export class RobotEnScene {
     this.#finHumeur = this.#temps + duree;
   }
 
+  /** Un événement public attire son regard, puis il reprend sa ronde. */
+  fixer(x: number, y: number, duree: number): void {
+    this.regard.x = x;
+    this.regard.y = y;
+    this.#attention = duree;
+  }
+
+  /** La ronde du regard suit un hasard à elle : ni ses cartes ni son délai n'entrent dans cette classe. */
+  #promener(dt: number): void {
+    this.#attention -= dt;
+    if (!this.attend || this.#attention > 0) return;
+    this.#tour = (this.#tour + 1 + Math.floor(Math.random() * (REGARDS.length - 1))) % REGARDS.length;
+    const [x, y] = REGARDS[this.#tour];
+    this.fixer(x, y, 1.1 + Math.random() * 2.2);
+  }
+
   /** Mouvements d'attente : ils ne dépendent que du temps écoulé, jamais du délai choisi. */
   animer(dt: number, calme: boolean): void {
     const t = (this.#temps += dt);
     if (this.#humeur !== 'calme' && t > this.#finHumeur) this.#humeur = 'calme';
     this.#clin -= dt;
     if (this.#clin < -0.16) this.#clin = 2.2 + ((Math.sin(t * 12.9898) * 43758.5453) % 1 + 1) % 1 * 3.4;
+    this.#promener(dt);
     const ouverture = this.#clin < 0 ? Math.abs(this.#clin + 0.08) / 0.08 : 1;
     const k = 1 - Math.exp(-7 * dt);
     this.#vu.x += (this.regard.x - this.#vu.x) * k;
     this.#vu.y += (this.regard.y - this.#vu.y) * k;
     this.#ecran.dessiner({ ouverture, x: this.#vu.x, y: this.#vu.y, humeur: this.#humeur });
     const souffle = calme ? 0 : Math.sin(t * 1.35);
-    const penche = this.#humeur === 'desole' ? 0.2 : this.#humeur === 'content' ? -0.07 : 0.03;
+    const penche = this.#humeur === 'desole' ? 0.2 : this.#humeur === 'soulage' ? 0.13 : this.#humeur === 'content' ? -0.07 : 0.03;
     this.#penche += (penche - this.#penche) * k * 0.7;
+    this.#affaisse += ((this.#humeur === 'soulage' ? 0.09 : this.#humeur === 'desole' ? 0.05 : 0) - this.#affaisse) * k * 0.5;
     this.#tete.rotation.set(this.#penche + this.#vu.y * 0.11 + souffle * 0.008, this.#vu.x * 0.3, calme ? 0 : Math.sin(t * 0.47) * 0.022);
-    this.#tete.position.y = 1.92 + souffle * 0.014 + (this.#humeur === 'content' && !calme ? Math.abs(Math.sin(t * 7)) * 0.06 : 0);
+    this.#tete.position.y = 1.92 - this.#affaisse + souffle * 0.014 + (this.#humeur === 'content' && !calme ? Math.abs(Math.sin(t * 7)) * 0.06 : 0);
   }
 }

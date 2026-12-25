@@ -1,5 +1,5 @@
 // Moteur d'une partie, sans affichage. L'horloge est fournie, donc testable.
-import { distribuer, ETOILES_DEPART, gainDeLaManche, MAX_MANCHES, VIES_DEPART, type Gain, type Hasard } from './regles';
+import { distribuer, gainDeLaManche, MAX_MANCHES, NUITS, type Gain, type Hasard, type Nuit } from './regles';
 import { delaiDuRobot, type Observations, type Robot } from './robot';
 
 /** Le jeu en ligne va plus vite que le modèle : 1 s du modèle dure 0,4 s. */
@@ -18,12 +18,16 @@ export interface Pose {
   attente: number;
   /** Posée sans attendre, car l'autre main est vide : ne dit rien du rythme. */
   libre: boolean;
+  /** Elle suit d'un seul point une carte que l'autre joueur vient de poser au bon moment. */
+  juste: boolean;
 }
 
 export interface Faute {
   pose: Pose;
   /** Cartes plus petites que l'autre joueur avait encore en main : elles sont défaussées. */
   oubliees: readonly number[];
+  /** Si la faute est à vous : secondes qui manquaient avant que le robot pose la sienne. */
+  manque: number | null;
 }
 
 export interface Etoile {
@@ -34,6 +38,7 @@ export interface Etoile {
 /** Ce que l'affichage a le droit de savoir. Le délai choisi par le robot n'y est pas. */
 export interface Vue {
   phase: Phase;
+  nuit: Nuit;
   manche: number;
   vies: number;
   etoiles: number;
@@ -50,6 +55,7 @@ export interface Vue {
 }
 
 interface Options {
+  nuit?: Nuit;
   horloge?: () => number;
   hasard?: Hasard;
   robot?: Robot;
@@ -62,6 +68,7 @@ interface Options {
 
 export class Partie {
   readonly observations: Observations;
+  readonly nuit: Nuit;
   readonly historique: Pose[] = [];
   readonly fautes: Faute[] = [];
   #horloge: () => number;
@@ -72,8 +79,8 @@ export class Partie {
   #surEtoile: (etoile: Etoile) => void;
   #phase: Phase = 'avant';
   #manche = 0;
-  #vies = VIES_DEPART;
-  #etoiles = ETOILES_DEPART;
+  #vies: number;
+  #etoiles: number;
   #mains: Record<Joueur, number[]> = { vous: [], robot: [] };
   #poses: Pose[] = [];
   #niveau = 0;
@@ -84,6 +91,9 @@ export class Partie {
   #pause: number | null = null;
 
   constructor(o: Options = {}) {
+    this.nuit = o.nuit ?? 'claire';
+    this.#vies = NUITS[this.nuit].vies;
+    this.#etoiles = NUITS[this.nuit].etoiles;
     this.#horloge = o.horloge ?? (() => performance.now());
     this.#hasard = o.hasard ?? Math.random;
     this.#robot = o.robot ?? delaiDuRobot;
@@ -100,6 +110,7 @@ export class Partie {
   vue(): Vue {
     return {
       phase: this.#phase,
+      nuit: this.nuit,
       manche: this.#manche,
       vies: this.#vies,
       etoiles: this.#etoiles,
@@ -193,11 +204,14 @@ export class Partie {
 
   #enregistrer(qui: Joueur, libre: boolean): Pose {
     const carte = this.#mains[qui].shift()!;
+    const avant = this.#poses.at(-1);
+    const fautive = this.fautes.at(-1)?.pose === avant;
     const pose: Pose = {
       carte, qui, libre,
       manche: this.#manche,
       ecart: carte - this.#niveau,
       attente: libre ? 0 : this.#attente(),
+      juste: !!avant && !avant.libre && !fautive && avant.qui !== qui && carte - avant.carte === 1,
     };
     this.#niveau = carte;
     this.#poses.push(pose);
@@ -209,6 +223,7 @@ export class Partie {
   #jouer(qui: Joueur): void {
     const autre: Joueur = qui === 'vous' ? 'robot' : 'vous';
     const avant = this.#niveau;
+    const manque = qui === 'vous' ? Math.max(0, this.#echeance - this.#horloge()) / 1000 : null;
     const pose = this.#enregistrer(qui, false);
     const oubliees = this.#mains[autre].filter((c) => c < pose.carte);
     if (oubliees.length > 0) {
@@ -216,7 +231,7 @@ export class Partie {
       if (qui === 'robot') this.#observer(pose.attente, oubliees[0] - avant);
       this.#mains[autre] = this.#mains[autre].filter((c) => c > pose.carte);
       this.#vies--;
-      this.#faute = { pose, oubliees };
+      this.#faute = { pose, oubliees, manque };
       this.fautes.push(this.#faute);
       this.#phase = 'arret';
       this.#surFaute(this.#faute);
@@ -239,7 +254,7 @@ export class Partie {
       this.#phase = 'gagnee';
       return;
     }
-    this.#gain = gainDeLaManche(this.#manche);
+    this.#gain = gainDeLaManche(this.#manche, this.nuit);
     if (this.#gain === 'vie') this.#vies++;
     if (this.#gain === 'etoile') this.#etoiles++;
     this.#phase = 'entre';
@@ -251,4 +266,24 @@ export function rythmeMoyen(poses: readonly Pose[], qui: Joueur): number | null 
   const attendues = poses.filter((p) => p.qui === qui && !p.libre);
   const ecarts = attendues.reduce((s, p) => s + p.ecart, 0);
   return ecarts ? attendues.reduce((s, p) => s + p.attente, 0) / ecarts : null;
+}
+
+/** Secondes réelles que le robot laisserait passer pour dix points d'écart, d'après ce qu'il a retenu de vous. */
+export const attentePourDix = (vu: Observations): number => delaiDuRobot(10, vu) * ECHELLE;
+
+export interface HeureDeNuit {
+  manche: number;
+  jouee: boolean;
+  fautes: number;
+  justes: number;
+}
+
+/** La nuit manche par manche, pour la feuille de fin. */
+export function heures(historique: readonly Pose[], fautes: readonly Faute[], atteinte: number): HeureDeNuit[] {
+  return Array.from({ length: MAX_MANCHES }, (_, i) => ({
+    manche: i + 1,
+    jouee: i < atteinte,
+    fautes: fautes.filter((f) => f.pose.manche === i + 1).length,
+    justes: historique.filter((p) => p.manche === i + 1 && p.juste).length,
+  }));
 }

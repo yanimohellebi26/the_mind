@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ECHELLE, Partie, rythmeMoyen, type Pose } from '../src/partie';
-import { distribuer, gainDeLaManche, MAX_CARTES, MAX_MANCHES, premiereCarteMalPlacee, tirer } from '../src/regles';
-import { delaiDuRobot } from '../src/robot';
+import { attentePourDix, ECHELLE, heures, Partie, rythmeMoyen, type Pose } from '../src/partie';
+import { distribuer, gainDeLaManche, MAX_CARTES, MAX_LECON, MAX_MANCHES, premiereCarteMalPlacee, tirer } from '../src/regles';
+import { delaiDuRobot, MEMOIRE, retenir, RYTHMES_GARDES } from '../src/robot';
 import exemples from './delais-python.json';
 
 function hasardFixe(graine: number) {
@@ -116,7 +116,8 @@ describe('partie', () => {
   });
 
   it('donne une étoile aux manches 2 et 5, une vie aux manches 3 et 6', () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map(gainDeLaManche)).toEqual([null, 'etoile', 'vie', null, 'etoile', 'vie', null]);
+    expect([1, 2, 3, 4, 5, 6, 7].map((m) => gainDeLaManche(m))).toEqual([null, 'etoile', 'vie', null, 'etoile', 'vie', null]);
+    expect([1, 2, 3, 4, 5, 6, 7].map((m) => gainDeLaManche(m, 'noire'))).toEqual([null, null, 'vie', null, null, 'vie', null]);
   });
 
   it('ralentit le robot quand il est parti trop tôt', () => {
@@ -160,5 +161,121 @@ describe('partie', () => {
     }
     expect(Object.keys(a.p)).toEqual(Object.keys(b.p));
     expect(JSON.stringify(a.p)).toBe(JSON.stringify(b.p));
+  });
+});
+
+describe('leçon', () => {
+  it('ne donne que de petites cartes à la première manche', () => {
+    for (let g = 1; g < 200; g++) {
+      const cartes = distribuer(1, hasardFixe(g * 7919)).flat();
+      expect(Math.max(...cartes)).toBeLessThanOrEqual(MAX_LECON);
+      expect(new Set(cartes).size).toBe(2);
+    }
+  });
+});
+
+describe('souvenir du rythme', () => {
+  it('garde le rythme mais allège les vieilles parties', () => {
+    const r = retenir({ delais: 150, ecarts: 100, n: 40 });
+    expect(r.n).toBe(MEMOIRE);
+    expect(r.delais / r.ecarts).toBeCloseTo(1.5);
+    expect(r.ecarts).toBeCloseTo(25);
+    expect(retenir(r)).toEqual(r);
+  });
+
+  it('ramène un rythme injouable dans les bornes et oublie les valeurs abîmées', () => {
+    expect(retenir({ delais: 0, ecarts: 30, n: 3 }).delais).toBeCloseTo(30 * RYTHMES_GARDES[0]);
+    expect(retenir({ delais: 900, ecarts: 30, n: 3 }).delais).toBeCloseTo(30 * RYTHMES_GARDES[1]);
+    for (const n of [0, NaN, -2]) expect(retenir({ delais: 3, ecarts: 3, n })).toEqual({ delais: 0, ecarts: 0, n: 0 });
+  });
+
+  it('fait attendre le robot plus longtemps avec un joueur lent', () => {
+    expect(attentePourDix({ delais: 60, ecarts: 30, n: 6 })).toBeGreaterThan(attentePourDix({ delais: 20, ecarts: 30, n: 6 }));
+  });
+});
+
+/** Mène une manche en posant les cartes dans le bon ordre ; robot muet, c'est toujours nous qui jouons ou une échéance forcée. */
+function mancheParfaite(graine: number) {
+  let t = 0;
+  let delai = 0;
+  const p = new Partie({ horloge: () => t, hasard: hasardFixe(graine), robot: (ecart) => (delai = ecart) });
+  for (let m = 1; m <= MAX_MANCHES; m++) {
+    p.distribuer(); p.lancer();
+    while (p.vue().phase === 'manche') {
+      const v = p.vue();
+      // Le robot attend un point d'écart par seconde du modèle : son délai dit sa carte, ce que seul ce test sait.
+      if (v.main[0] - v.niveau < delai) p.poser();
+      else { t += delai * ECHELLE * 1000 + 1; p.avancer(); }
+    }
+  }
+  return p;
+}
+
+describe('cartes qui se suivent', () => {
+  it('les compte seulement entre deux joueurs, à un point près et sans faute', () => {
+    let vues = 0;
+    for (let g = 1; g < 40; g++) {
+      const p = mancheParfaite(g * 104729);
+      expect(p.vue().phase).toBe('gagnee');
+      p.historique.forEach((x, i) => {
+        const a = p.historique[i - 1];
+        const suit = !!a && a.manche === x.manche && !a.libre && a.qui !== x.qui && x.carte - a.carte === 1;
+        expect(x.juste).toBe(suit);
+        if (suit) vues++;
+      });
+      expect(heures(p.historique, p.fautes, MAX_MANCHES).reduce((s, h) => s + h.justes, 0)).toBe(p.historique.filter((x) => x.juste).length);
+    }
+    expect(vues).toBeGreaterThan(0);
+  });
+
+  it('ne dit rien tant que la seconde carte est encore en main', () => {
+    // On cherche une donne où votre carte précède d'un point celle du robot.
+    let trouvees = 0;
+    for (let g = 1; g < 400; g++) {
+      const [vous, robot] = distribuer(1, hasardFixe(g * 7919));
+      if (robot[0] - vous[0] !== 1) continue;
+      trouvees++;
+      const poses: Pose[] = [];
+      const p = new Partie({ horloge: () => 0, hasard: hasardFixe(g * 7919), robot: () => 50, surPose: (x) => poses.push(x) });
+      p.distribuer(); p.lancer(); p.poser();
+      expect(poses.map((x) => x.juste)).toEqual([false, true]);
+    }
+    expect(trouvees).toBeGreaterThan(0);
+  });
+});
+
+describe('faute expliquée', () => {
+  it('dit combien de temps il manquait, une fois la carte du robot montrée', () => {
+    for (let g = 1; g < 60; g++) {
+      let t = 0;
+      const p = new Partie({ horloge: () => t, hasard: hasardFixe(g * 7919), robot: () => 10 });
+      p.distribuer(); p.lancer();
+      t = 1500;
+      expect(JSON.stringify(p.vue())).not.toContain('manque');
+      p.poser();
+      if (!p.fautes.length) continue;
+      expect(p.fautes[0].manque).toBeCloseTo(10 * ECHELLE - 1.5);
+      return;
+    }
+    throw new Error('aucune donne fautive');
+  });
+
+  it('range les fautes par manche et marque les manches non jouées', () => {
+    const { p, passer } = partie(() => 0, 5);
+    while (p.vue().phase !== 'perdue') {
+      p.distribuer(); p.lancer();
+      while (['manche', 'arret'].includes(p.vue().phase)) { passer(1); p.continuer(); }
+    }
+    const h = heures(p.historique, p.fautes, p.vue().manche);
+    expect(h).toHaveLength(MAX_MANCHES);
+    expect(h.reduce((s, x) => s + x.fautes, 0)).toBe(p.fautes.length);
+    expect(h.filter((x) => x.jouee)).toHaveLength(p.vue().manche);
+  });
+});
+
+describe('nuit noire', () => {
+  it('part avec deux vies et aucune étoile', () => {
+    const p = new Partie({ nuit: 'noire' });
+    expect(p.vue()).toMatchObject({ nuit: 'noire', vies: 2, etoiles: 0 });
   });
 });

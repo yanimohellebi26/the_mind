@@ -16,6 +16,7 @@ vi.mock('../src/sons', () => ({
   sonAube: () => sons.push('aube'),
   sonDistribution: () => {},
   sonEtoile: () => sons.push('étoile'),
+  sonJuste: () => sons.push('juste'),
   sonErreur: () => sons.push('erreur'),
   sonPose: (qui: string) => sons.push(`pose ${qui}`),
   sonReussite: () => sons.push('réussite'),
@@ -43,7 +44,7 @@ function sceneTemoin(recu: string[]): SceneDeJeu {
   const noter = (nom: string) => (...a: unknown[]) => { recu.push(`${nom} ${JSON.stringify(a)}`); };
   return {
     plan: noter('plan'), synchroniser: noter('vue'), posee: noter('posée'), fautive: noter('faute'),
-    etoile: noter('étoile'), humeur: noter('humeur'), detruire: () => {},
+    juste: noter('juste'), etoile: noter('étoile'), humeur: noter('humeur'), detruire: () => {},
   };
 }
 
@@ -112,4 +113,36 @@ it('met la partie en pause quand l’onglet est masqué', async () => {
   document.getElementById('reprendre')!.click();
   await vi.advanceTimersByTimeAsync(6000);
   expect(sons[0]).toBe('pose robot');
+});
+
+it('garde le rythme du joueur entre deux visites, et sait l’oublier', async () => {
+  localStorage.setItem('the-mind-rythme', JSON.stringify({ delais: 60, ecarts: 30, n: 6 }));
+  demonter = monter({ robot: () => 1000, hasard: hasard(3), horloge: () => performance.now() });
+  expect(document.getElementById('souvenir')!.hidden).toBe(false);
+  expect(document.getElementById('souvenir')!.textContent).toMatch(/[78][.,]\d/);
+  document.getElementById('oublier')!.click();
+  expect(document.getElementById('souvenir')!.hidden).toBe(true);
+  expect(JSON.parse(localStorage.getItem('the-mind-rythme')!)).toMatchObject({ n: 0 });
+});
+
+it('ignore un souvenir abîmé', () => {
+  for (const abime of ['pas du JSON', '{"delais":"x"}', 'null', '{"delais":5,"ecarts":0,"n":3}']) {
+    localStorage.setItem('the-mind-rythme', abime);
+    demonter();
+    document.body.innerHTML = corps;
+    demonter = monter({ horloge: () => performance.now() });
+    expect(document.getElementById('souvenir')!.hidden).toBe(true);
+  }
+});
+
+it('joue la nuit noire avec deux vies et sans étoile, et garde son record à part', async () => {
+  demonter = monter({ robot: () => 1000, hasard: hasard(3), horloge: () => performance.now() });
+  document.getElementById('noire')!.click();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(document.getElementById('etat')!.textContent).toMatch(/(Vies|Lives)\s?: 2/);
+  expect(document.getElementById('etoile')!.hidden).toBe(true);
+  document.getElementById('poser')!.click();
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(localStorage.getItem('the-mind-record-noire')).toBe('1');
+  expect(localStorage.getItem('the-mind-record')).toBeNull();
 });

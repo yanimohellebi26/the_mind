@@ -18,7 +18,7 @@ programmation système (sockets, threads, synchronisation) et pour apprendre ce 
 La version C est l'original. Une version Web en TypeScript (`web/`) en reprend les règles et le robot, pour essayer
 le jeu sans ouvrir trois terminaux : une table en 3D, le robot assis en face, et une nuit à tenir. Projet étudiant, sans lien avec l'éditeur du jeu de société *The Mind*.
 
-![Version Web : le robot assis de l'autre côté de la table tient ses cartes, la dernière carte posée est sur le pupitre, votre main est au premier plan et les bougies comptent les vies](mind/docs/version-web.png)
+![Version Web : le robot assis de l'autre côté de la table tient ses cartes, le pupitre attend la première carte, votre main est au premier plan et les bougies comptent les vies](mind/docs/version-web.png)
 
 *Version Web : les bougies sont les vies, la nuit avance derrière la fenêtre à chaque manche.*
 
@@ -159,15 +159,23 @@ npm run build     # dist/, fichiers statiques
 - **Règles plus proches du jeu de société.** Huit manches au lieu de cinq, trois vies et une étoile au départ. Une carte
   posée trop tôt coûte une vie et fait défausser les cartes oubliées, puis la manche continue. Une étoile défausse la
   plus petite carte de chacun. Les manches 2 et 5 donnent une étoile, les manches 3 et 6 une vie. Les cartes vont
-  toujours de 1 à 50, l'intervalle appris par le modèle, et le temps est accéléré (0,4 s pour 1 s du modèle).
+  de 1 à 50 dès la deuxième manche, l'intervalle appris par le modèle, et le temps est accéléré (0,4 s pour 1 s du modèle).
 - **Scène en 3D** avec three.js : la pièce, le robot et ses bras articulés, les cartes et leurs dessins sont construits
   par le code, sans image ni modèle importé. La définition baisse d'elle-même sur une machine lente. Sans WebGL, la
   partie se joue avec les boutons et les textes.
 - **Le délai du robot reste secret.** Le moteur ne le donne pas à l'affichage. Un test joue la même manche avec
   deux robots de délais différents et vérifie que la page, les sons et les ordres donnés à la scène 3D sont
   identiques tant qu'aucun n'a joué.
-- La première manche affiche un compteur au bon rythme ; il disparaît ensuite. À la fin, un graphique facultatif trace
-  l'attente de chaque carte selon son écart, pour vous et pour le robot. La partie se met en pause quand l'onglet
+- **Une faute s'explique.** Les cartes oubliées se montrent à côté de celle qui les a devancées. Si vous étiez en avance,
+  le jeu dit combien de temps il manquait ; le délai n'est donné qu'une fois la carte du robot défaussée.
+- **À un point près.** Quand deux cartes qui se suivent viennent des deux joueurs, les ronds de la table s'éclairent et
+  le robot souffle. Pendant l'attente, son regard se promène au hasard, sans lien avec ses cartes.
+- **Souvenir du rythme.** Le robot garde votre rythme d'une visite à l'autre, dans le navigateur ; l'accueil l'affiche et
+  permet de l'effacer. Les parties passées comptent pour dix cartes au plus, et un rythme extrême est ramené dans des bornes.
+- **Nuit noire.** Une seconde façon de jouer, lampe éteinte, avec deux vies et aucune étoile. Son record est à part.
+- La première manche affiche un compteur au bon rythme et ne tire que des cartes de 1 à 20 ; le compteur disparaît
+  ensuite. La feuille de fin montre la nuit heure par heure et ce que le robot a retenu de votre rythme ; un graphique
+  facultatif trace l'attente de chaque carte selon son écart. La partie se met en pause quand l'onglet
   est masqué.
 
 ## Tests

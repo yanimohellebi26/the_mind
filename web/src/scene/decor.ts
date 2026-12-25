@@ -164,6 +164,14 @@ export class Decor {
   #feu: PointLight;
   #dehors: SpotLight;
   #halo = halo();
+  #ampoule: MeshBasicMaterial;
+  #lueurLampe: Sprite;
+  #ronds: MeshStandardMaterial[] = [];
+  #onde = 9;
+  #creux = 9;
+  #lampe = 1;
+  /** Nuit noire : la lampe reste éteinte. */
+  lampeAllumee = true;
 
   constructor(scene: Scene) {
     this.fenetre = new Fenetre(scene);
@@ -182,8 +190,9 @@ export class Decor {
     plateau.receiveShadow = true;
     scene.add(plateau);
     // Ronds gravés autour de la pile, comme au dos des cartes.
-    const gravure = new MeshStandardMaterial({ color: '#2a1a12', roughness: 0.9, transparent: true, opacity: 0.55, side: DoubleSide });
     for (const r of [1.35, 1.62, 1.95, 2.35]) {
+      const gravure = new MeshStandardMaterial({ color: '#2a1a12', roughness: 0.9, transparent: true, opacity: 0.55, side: DoubleSide, emissive: '#ffb45e', emissiveIntensity: 0 });
+      this.#ronds.push(gravure);
       const a = new Mesh(new RingGeometry(r, r + 0.028, 96), gravure);
       a.rotation.x = -Math.PI / 2;
       a.position.set(0, 0.004, -0.55);
@@ -208,9 +217,10 @@ export class Decor {
     bague.position.y = -0.31;
     const fil = new Mesh(new CylinderGeometry(0.018, 0.018, 5, 6), new MeshBasicMaterial({ color: '#0c1114' }));
     fil.position.y = 2.7;
-    const ampoule = new Mesh(new SphereGeometry(0.17, 20, 16), new MeshBasicMaterial({ color: '#ffe3ae', toneMapped: false }));
+    this.#ampoule = new MeshBasicMaterial({ color: '#ffe3ae', toneMapped: false });
+    const ampoule = new Mesh(new SphereGeometry(0.17, 20, 16), this.#ampoule);
     ampoule.position.y = -0.2;
-    const lueur = flamme(this.#halo, 3.4, '#ffb765');
+    const lueur = this.#lueurLampe = flamme(this.#halo, 3.4, '#ffb765');
     lueur.material.opacity = 0.34;
     lueur.position.y = -0.3;
     this.spot = new SpotLight('#ffd9ae', 135, 16, 0.92, 0.75, 1.7);
@@ -245,16 +255,36 @@ export class Decor {
     scene.add(this.vies);
   }
 
+  /** Deux cartes se suivent : les ronds gravés s'éclairent du centre vers le bord. */
+  onde(): void { this.#onde = 0; }
+
+  /** Une faute : la lampe faiblit un instant. */
+  vaciller(): void { this.#creux = 0; }
+
   /** nuit : 0 à 22 h, 1 au lever du soleil. */
   animer(dt: number, t: number, nuit: number, calme: boolean): void {
     this.fenetre.uniforms.temps.value = calme ? 0 : t;
     this.fenetre.uniforms.nuit.value = nuit;
     const feu = this.bougies.reduce((s, b) => s + b.animer(dt, calme ? 0 : t), 0);
-    this.#feu.intensity = feu * 5.5;
+    this.#feu.intensity = feu * (5.5 + 7 * (1 - this.#lampe));
     if (!calme) this.lampe.rotation.set(Math.sin(t * 0.7) * 0.012, 0, Math.sin(t * 0.53) * 0.018);
     const jour = Math.max(0, (nuit - 0.6) / 0.4);
     this.#dehors.color.set('#6fa3d0').lerp(new Color('#ffb877'), Math.min(1, jour * 1.3));
     this.#dehors.intensity = 55 + jour * 330;
-    this.spot.intensity = 135 - jour * 45;
+    this.#onde += dt;
+    this.#ronds.forEach((m, i) => {
+      const a = this.#onde - 0.25 - i * 0.16;
+      const e = a > 0 && a < 1.3 ? Math.sin((a / 1.3) * Math.PI) : 0;
+      m.emissiveIntensity = e * 2.2;
+      m.opacity = 0.55 + e * 0.45;
+    });
+    this.#creux += dt;
+    const creux = this.#creux < 2.6 ? 1 - 0.62 * Math.sin(Math.PI * Math.min(1, this.#creux / 2.6) ** 0.45) : 1;
+    this.#lampe += ((this.lampeAllumee ? 1 : 0) - this.#lampe) * (1 - Math.exp(-(calme ? 50 : 2.4) * dt));
+    const lampe = this.#lampe * creux;
+    this.#ampoule.color.set('#ffe3ae').multiplyScalar(0.05 + 0.95 * lampe);
+    this.#lueurLampe.material.opacity = 0.34 * lampe;
+    // Lampe éteinte, il reste assez de lumière pour lire la table.
+    this.spot.intensity = (135 - jour * 45) * (0.1 + 0.9 * lampe);
   }
 }

@@ -1,6 +1,6 @@
 // Vue en 3D de la partie. Elle ne reçoit que ce que le joueur a le droit de savoir : la Vue et les événements.
 import {
-  ACESFilmicToneMapping, Color, FogExp2, Group, HemisphereLight, Mesh, MeshLambertMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PointLight,
+  ACESFilmicToneMapping, Color, FogExp2, Group, HemisphereLight, Mesh, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PointLight,
   PMREMGenerator, Quaternion, Raycaster, Scene, ExtrudeGeometry, Shape, ShapeGeometry, Vector2, Vector3, WebGLRenderer, Euler,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -17,7 +17,10 @@ export type Plan = 'accueil' | 'table' | 'fin';
 export interface SceneDeJeu {
   plan(p: Plan): void;
   synchroniser(vue: Vue, pressee?: boolean): void;
-  posee(qui: Joueur, carte: number): void;
+  /** retard : secondes d'attente avant l'envol, quand plusieurs cartes partent à la suite. */
+  posee(qui: Joueur, carte: number, retard?: number): void;
+  /** Deux cartes viennent de se suivre à un point près. */
+  juste(): void;
   fautive(faute: Faute, qui: Joueur): void;
   etoile(e: Etoile): void;
   humeur(h: 'content' | 'desole' | 'surpris'): void;
@@ -153,7 +156,7 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
   rendu.toneMapping = ACESFilmicToneMapping;
   rendu.toneMappingExposure = 1.05;
   rendu.shadowMap.enabled = true;
-  rendu.shadowMap.type = PCFSoftShadowMap;
+  rendu.shadowMap.type = PCFShadowMap;
   let densite = Math.min(devicePixelRatio, 2);
   rendu.setPixelRatio(densite);
   hote.append(rendu.domElement);
@@ -187,6 +190,8 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
   const etoiles: Mesh[] = [];
   let etoileLancee: { m: Mesh; t: number } | null = null;
   let suivie: Carte | null = null;
+  /** Carte posée trop tôt, montrée à côté de celles qu'elle a devancées. */
+  let accusee: Carte | null = null;
   let survol = false;
   let jouable = false;
 
@@ -225,23 +230,34 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
       oeilVoulu.set(0, 3.1, 6.4);
       viseVoulu.set(-0.3, 0.6, -4.2);
     } else if (plan === 'fin') {
-      oeilVoulu.set(-0.6, 3.0, 6.6);
-      viseVoulu.set(-1.3, 0.4, -5);
+      oeilVoulu.set(0, 3.0, 6.6);
+      viseVoulu.set(0, -1.6, -5);
     } else {
       oeilVoulu.set(0, portrait ? 4.5 : 3.75, portrait ? 7.7 : 7.0);
       viseVoulu.set(0, portrait ? 0.9 : 1.08, -1.2);
     }
   }
 
-  const largeurMain = () => (portrait ? 3.1 : 5.4);
+  /** Largeur libre pour la main : tout l'écran sur un téléphone, l'espace entre la consigne et les boutons sinon. */
+  function largeurMain(): number {
+    const [l, h] = [hote.clientWidth || 1, hote.clientHeight || 1];
+    const distance = Math.hypot(oeilVoulu.y - 0.95, oeilVoulu.z - 3);
+    const parUnite = h / 2 / Math.tan((camera.fov * Math.PI) / 360) / distance;
+    return portrait ? (l - 36) / parUnite : Math.min(5.8, Math.max(2.6, (l - 2 * (l < 1000 ? 215 : 285)) / parUnite));
+  }
   function placeMain(i: number, n: number): [Vector3, Quaternion, number] {
-    const pas = Math.min(0.78, largeurMain() / Math.max(1, n));
-    const x = (i - (n - 1) / 2) * pas;
+    // La carte à poser garde sa taille ; les suivantes rétrécissent plutôt que de se cacher ou de sortir de l'écran.
+    const grande = portrait ? Math.max(0.68, 0.95 - Math.max(0, n - 3) * 0.055) : 0.8;
+    const pas = Math.min(0.78, (largeurMain() - grande) / Math.max(1, n - 1));
+    const petite = Math.min(grande, pas / 0.86);
+    const total = grande + (n - 1) * pas;
     const premiere = i === 0;
+    const echelle = premiere ? grande : petite;
+    const x = premiere ? (grande - total) / 2 : (grande - total) / 2 + (grande + petite) / 2 - petite + i * pas;
     const leve = premiere && jouable ? (survol ? 0.34 : 0.2) : 0;
     const z = (portrait ? 3.3 : 2.95) - i * 0.022 + (premiere ? 0.05 : 0);
-    const y = (portrait ? 0.86 : 0.98) - Math.abs(x) * 0.045 + leve;
-    return [new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(-0.36, 0, -x * 0.035)), portrait ? 0.95 : 0.8];
+    const y = (portrait ? 0.86 : 0.98) - Math.abs(x) * 0.045 + leve - (premiere ? 0 : (grande - petite) * CH * 0.1);
+    return [new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(-0.36, 0, -x * 0.035)), echelle];
   }
 
   function placeSienne(i: number, n: number): [Vector3, Quaternion, number] {
@@ -281,10 +297,18 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
   function vider(): void {
     for (const c of [...main, ...siennes, ...pile, ...parties]) c.liberer();
     main = []; siennes = []; pile = []; parties = [];
-    suivie = null;
+    suivie = accusee = null;
+  }
+
+  /** Cartes montrées côte à côte au-dessus du pupitre. */
+  function exposer(cartes: Carte[]): void {
+    const n = cartes.length;
+    const pas = Math.min(0.92, (portrait ? 3 : 5) / n);
+    cartes.forEach((c, i) => c.vers(new Vector3((i - (n - 1) / 2) * pas, 1.72, 0.9 - i * 0.012), new Quaternion().setFromEuler(new Euler(-0.28, 0, 0)), Math.min(0.84, pas * 0.95), 0.45, 0.2, c === accusee ? 0 : 0.2 + i * 0.06));
   }
 
   function reglerObjets(vue: Vue): void {
+    decor.lampeAllumee = vue.nuit === 'claire' || vue.phase === 'gagnee';
     decor.bougies.forEach((b, i) => b.regler(i < vue.vies));
     while (etoiles.length < vue.etoiles) {
       const m = etoileDeMetal();
@@ -305,6 +329,7 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
     plan(p) {
       if (p === 'accueil' && plan !== 'accueil') etaler();
       // Les cartes jamais jouées quittent la main.
+      if (p === 'fin') robot.attend = false;
       if (p === 'fin') main.splice(0).forEach((c, i) => jeter(c, i, 0));
       plan = p;
       choisirPlan();
@@ -312,6 +337,11 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
     synchroniser(vue) {
       jouable = vue.phase === 'manche' && !vue.enPause && vue.main.length > 0;
       reglerObjets(vue);
+      robot.attend = vue.phase === 'manche' && !vue.enPause;
+      if (accusee && vue.phase !== 'arret') {
+        accusee.vers(...placePile(pile.indexOf(accusee)), 0.35, 0.2);
+        accusee = null;
+      }
       nuitVoulue = vue.phase === 'gagnee' ? 1 : Math.max(0, vue.manche - 1) / MAX_MANCHES * 0.82;
       if (vue.manche !== mancheAffichee || (vue.phase === 'avant' && !main.length)) {
         mancheAffichee = vue.manche;
@@ -325,32 +355,37 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
           siennes.push(s);
           s.vers(...placeSienne(i, vue.main.length), 0.62, 0.7, i * 0.09 + 0.05);
         }
-        robot.regard.x = -0.2; robot.regard.y = 0.7;
+        robot.fixer(0.85, 0.6, 1.6);
         return;
       }
       ranger();
-      if (vue.phase === 'manche') { robot.regard.x = 0; robot.regard.y = 0.25; }
     },
-    posee(qui, carte) {
+    posee(qui, carte, retard = 0) {
       const c = (qui === 'vous' ? main : siennes).shift();
       if (!c) return;
       if (qui === 'robot') { c.montrer(carte); suivie = c; }
-      c.vers(...placePile(pile.length), 0.38, 0.55, qui === 'vous' ? 0 : 0.03);
+      c.vers(...placePile(pile.length), 0.38, 0.55, retard + (qui === 'vous' ? 0 : 0.03));
       c.sousLaLampe();
       pile.push(c);
-      robot.regard.x = 0; robot.regard.y = 0.85;
+      robot.fixer(0, 0.85, 0.9 + retard);
       ranger();
+    },
+    juste() {
+      decor.onde();
+      robot.ressentir('soulage', 1.5);
     },
     fautive(faute, qui) {
       const cartes = qui === 'vous' ? main.splice(0, faute.oubliees.length) : siennes.splice(0, faute.oubliees.length);
+      // Les cartes oubliées se montrent dans l'ordre, puis celle qui les a devancées.
       cartes.forEach((c, i) => {
         c.montrer(faute.oubliees[i]);
-        // La carte oubliée se montre au milieu de la table avant de partir.
-        const x = (i - (cartes.length - 1) / 2) * 0.86;
-        c.vers(new Vector3(x, 1.72, 0.9), new Quaternion().setFromEuler(new Euler(-0.28, 0, 0)), 0.84, 0.45, 0.2, 0.25 + i * 0.06);
         parties.push(c);
         c.retirer = true;
       });
+      accusee = pile.at(-1) ?? null;
+      exposer(accusee ? [...cartes, accusee] : cartes);
+      decor.vaciller();
+      robot.fixer(0, 0.75, 2.6);
       robot.ressentir('desole', 2.6);
       ranger();
     },
@@ -358,8 +393,8 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
       const montrees: Carte[] = [];
       if (e.vous !== null && main.length) montrees.push(main.shift()!);
       if (e.robot !== null && siennes.length) { const c = siennes.shift()!; c.montrer(e.robot); montrees.push(c); }
-      montrees.forEach((c, i) => {
-        c.vers(new Vector3((i - (montrees.length - 1) / 2) * 1.05, 1.72, 0.9), new Quaternion().setFromEuler(new Euler(-0.28, 0, 0)), 0.84, 0.45, 0.2, 0.1);
+      exposer(montrees);
+      montrees.forEach((c) => {
         parties.push(c);
         c.retirer = true;
       });
@@ -425,8 +460,9 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
     decor.bougies.forEach((b, i) => b.regler(i < VIES_DEPART));
     nuitVoulue = 0;
     robot.ressentir('calme', 0);
-    robot.regard.x = 0;
-    robot.regard.y = 0.1;
+    robot.attend = true;
+    robot.fixer(0, 0.1, 2.5);
+    decor.lampeAllumee = true;
   }
   etaler();
 
@@ -464,7 +500,7 @@ export function creerScene(hote: HTMLElement, actions: Actions): SceneDeJeu {
     for (const c of [...main, ...siennes, ...pile, ...parties]) c.animer(dt);
     for (const c of parties.filter((x) => x.retirer && !x.enVol)) {
       c.groupe.userData.vu = (c.groupe.userData.vu ?? 0) + dt;
-      if (c.groupe.userData.vu > 1.25) { c.retirer = false; parties.splice(parties.indexOf(c), 1); jeter(c, parties.length % 5, 1); }
+      if (c.groupe.userData.vu > 1.9) { c.retirer = false; parties.splice(parties.indexOf(c), 1); jeter(c, parties.length % 5, 1); }
     }
     if (etoileLancee) {
       const e = etoileLancee;

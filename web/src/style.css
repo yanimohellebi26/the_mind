@@ -49,15 +49,23 @@ a { color: inherit; text-underline-offset: 3px; }
 .principal { min-height: 54px; padding: 12px 26px; border-radius: 8px; background: var(--papier); color: var(--encre); font-weight: 600; font-size: 19px; transition: background-color 160ms ease-in, transform 160ms ease-in; }
 .principal:hover { background: #fff; transform: translateY(-1px); }
 .principal:active { transform: translateY(1px); }
+.secondaire { min-height: 54px; padding: 12px 22px; border-radius: 8px; background: rgb(40 64 84 / 0.72); font-weight: 600; font-size: 19px; transition: background-color 160ms ease-in, transform 160ms ease-in; }
+.secondaire:hover { background: rgb(56 84 107 / 0.95); transform: translateY(-1px); }
+.secondaire:active { transform: translateY(1px); }
+.accueil .note { margin-top: 10px; font-size: 16px; color: #d5dcdc; }
+.rangee + .note { padding-top: 6px; }
+#oublier { padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
 .lien { min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 
 .jeu:has(+ .panneau:not([hidden])) :is(.message, .compte) { visibility: hidden; }
 .message { position: fixed; z-index: 2; left: 28px; bottom: 28px; max-width: min(25ch, calc(50% - 290px)); font-size: 20px; line-height: 1.4; text-wrap: balance; text-shadow: var(--ombre); pointer-events: none; }
+.message.annonce { z-index: 3; left: 50%; bottom: 30px; translate: -50% 0; width: max-content; max-width: min(540px, calc(100% - 32px)); padding: 16px 24px; border-radius: 12px; background: rgb(12 25 37 / 0.95); font-size: 22px; text-align: center; text-shadow: none; animation: monte 260ms ease-out; }
+.court { display: none; }
 .compte { position: fixed; z-index: 2; left: calc(50% - 250px); width: 110px; text-align: center; bottom: 96px; text-shadow: var(--ombre); pointer-events: none; font-size: 18px; }
 .compte b { display: block; font-size: 84px; color: var(--miel); font-variant-numeric: tabular-nums; }
 .actions { position: fixed; z-index: 2; right: 28px; bottom: 28px; display: grid; gap: 10px; justify-items: end; }
 .poser, .etoile { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 18px; border-radius: 8px; font-weight: 600; background: rgb(14 28 41 / 0.82); transition: background-color 160ms ease-in, opacity 160ms; }
-.poser { background: var(--papier); color: var(--encre); }
+.poser { white-space: nowrap; background: var(--papier); color: var(--encre); }
 .poser:hover:enabled { background: #fff; }
 .etoile:hover:enabled { background: rgb(40 64 84 / 0.95); }
 .poser:disabled, .etoile:disabled { opacity: 0.45; cursor: default; }
@@ -71,7 +79,14 @@ a { color: inherit; text-underline-offset: 3px; }
 .panneau.entre .principal { margin-top: 20px; }
 .panneau.fin { left: var(--marge); bottom: auto; top: 50%; translate: 0 -50%; width: min(var(--colonne), calc(100% - 32px)); max-height: calc(100vh - 100px); overflow-y: auto; }
 .panneau.fin h2 { font-size: clamp(44px, 4.2vw, 64px); text-wrap: balance; }
-details { margin-top: 24px; }
+.nuit { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 18px; padding: 0; list-style: none; font-size: 14px; color: #93a5ac; text-align: center; }
+.nuit li { display: grid; justify-items: center; gap: 5px; }
+.nuit .jouee { color: var(--papier); }
+.nuit svg { width: 18px; height: 25px; fill: var(--miel); }
+.nuit .eteinte { fill: none; stroke: #93a5ac; stroke-width: 1.5; }
+.nuit i { display: flex; gap: 3px; height: 6px; }
+.nuit b { width: 6px; height: 6px; border-radius: 50%; background: #e8765a; }
+details { margin-top: 14px; }
 summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 figure { margin-top: 6px; }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 0; margin-bottom: 8px; list-style: none; font-size: 16px; }
@@ -97,20 +112,29 @@ figure { margin-top: 6px; }
   :root { --colonne: min(616px, calc(100vw - 84px)); }
 }
 @media (max-width: 760px) {
-  .barre { padding: 8px 14px; min-height: 60px; }
-  .manche { font-size: 21px; }
-  .vies { display: flex; }
+  /* Le titre et les flammes l'un sous l'autre : avec cinq vies, une seule ligne ne suffit pas. */
+  .barre { display: grid; grid-template-columns: 1fr auto; padding: 8px 14px; min-height: 60px; }
+  .manche { grid-column: 1; font-size: 21px; white-space: nowrap; }
+  .vies { display: flex; grid-column: 1; grid-row: 2; margin: 4px 0 0; }
+  .outils { grid-column: 2; grid-row: 1 / span 2; }
+  .court { display: inline; }
+  .long { display: none; }
   .accueil { padding: 60px 20px 18px; background: linear-gradient(transparent, rgb(7 14 22 / 0.86) 34%); }
   .accueil #accroche { font-size: 18px; }
   .accueil .mention { margin-top: 18px; font-size: 14px; }
-  .message { left: 16px; right: 16px; top: 62px; bottom: auto; max-width: none; font-size: 17px; }
-  .compte { left: 16px; top: 128px; bottom: auto; font-size: 15px; }
+  .message { left: 16px; right: 16px; top: 68px; bottom: auto; max-width: none; font-size: 17px; }
+  .message:not(.annonce):not(:empty) { right: auto; max-width: calc(100% - 32px); padding: 8px 12px; border-radius: 8px; background: rgb(12 25 37 / 0.78); }
+  .message.annonce { left: 50%; right: auto; top: auto; bottom: 84px; max-width: none; width: calc(100% - 32px); padding: 14px 18px; font-size: 19px; }
+  .compte { left: 16px; top: 164px; bottom: auto; font-size: 15px; }
   .compte b { font-size: 58px; }
   .actions { left: 16px; right: 16px; bottom: 14px; grid-template-columns: 1fr auto; }
   .poser { justify-content: center; width: 100%; }
   .etoile:only-child, .poser[hidden] + .etoile { grid-column: 2; }
   .panneau { padding: 22px 20px 24px; bottom: 90px; }
-  .panneau.fin { left: 16px; top: auto; bottom: 16px; translate: 0 0; max-height: 70vh; }
+  .panneau.fin { left: 16px; top: auto; bottom: 16px; translate: 0 0; width: calc(100% - 32px); max-height: 70vh; }
+  .panneau.fin h2 { font-size: 36px; }
+  .panneau .principal, .panneau .secondaire { padding-inline: 16px; font-size: 18px; }
+  .rangee { gap: 10px 12px; margin-top: 18px; }
 }
 @media (max-height: 480px) {
   .message { max-width: 25ch; }
@@ -120,9 +144,18 @@ figure { margin-top: 6px; }
   .accueil { padding-top: 60px; }
   .accueil #accroche { max-width: 34ch; font-size: 16px; }
   .compte { left: calc(50% - 178px); width: 100px; bottom: 14px; }
-  .panneau.fin h2 { font-size: 34px; }
+  .panneau.fin h2 { font-size: 30px; }
+  /* Écran très bas : « Rejouer » reste visible sans défiler. */
+  .panneau.fin { display: flex; flex-direction: column; }
+  .panneau.fin > * { order: 1; flex-shrink: 0; }
+  .panneau.fin > :is(h2, .rangee) { order: 0; }
   .compte b { font-size: 48px; }
   .message { font-size: 16px; bottom: 14px; }
+  .message.annonce { font-size: 17px; padding: 10px 18px; }
+  .court { display: inline; }
+  .long { display: none; }
+  .principal, .secondaire { min-height: 46px; padding-block: 8px; }
+  .accueil .note { margin-top: 4px; font-size: 14px; }
   .actions { bottom: 14px; }
   .panneau { bottom: 12px; padding: 16px 20px; }
 }
