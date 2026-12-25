@@ -6,8 +6,8 @@ Les clients de test parlent le protocole TCP du jeu :
   - après SIGNAL : un int (numéro de manche = nombre de cartes) puis les cartes,
     en int natifs de 4 octets ;
   - une carte posée par un autre joueur arrive en texte, suivie de son nom.
-Le serveur sépare ses envois par des sleep(1) : ces tests durent un peu plus de
-2 minutes, plus 3 à 4 minutes pour la partie contre le robot. Celle-ci demande
+Le serveur sépare ses envois par des sleep(1) : ces tests durent environ
+3 minutes, plus 3 à 4 minutes pour la partie contre le robot. Celle-ci demande
 bin/joueur_robot (« make ») et un écran (en CI : xvfb-run) ; si THE_MIND_CAPTURE
 désigne un dossier, des captures de la fenêtre du robot y sont enregistrées.
 """

@@ -63,7 +63,8 @@ l'auteur. Un compteur protégé par mutex et une variable de condition font atte
 ce que toutes les cartes de la manche soient posées ; le dernier thread arrivé juge l'ordre et réveille les
 autres. À la fin de la session, le serveur calcule par partie le nombre de manches réussies, la carte qui a
 causé l'échec et le temps de réaction (délai entre la distribution et la pose de chaque carte), puis lance
-`scripts/generate_report.sh` (graphiques gnuplot et rapport LaTeX) et `scripts/scriptClassement.sh`.
+`scripts/generate_report.sh` (graphiques gnuplot et rapport LaTeX) et `scripts/scriptClassement.sh`. Si un joueur
+quitte la partie, l'autre reçoit `PERDU`, `FIN` puis `FINS` : la session s'arrête là et ses statistiques sont écrites.
 
 **Joueur robot** (`src/joueur_robot.c`, `src/interface.c`). Deux threads : l'un reçoit les messages du
 serveur et met à jour la fenêtre SDL2 redimensionnable (sa main, la suite des cartes posées, le nombre de cartes
@@ -197,7 +198,8 @@ make test
 - `tests/test_partie.py` : parties complètes contre le vrai `bin/serveur` avec des clients qui parlent le
   protocole. Une partie jouée dans l'ordre est gagnée en 5 manches, avec des temps de réaction en secondes
   réelles ; une carte posée trop tôt fait perdre ; le client console `joueur_humain` joue deux parties de
-  bout en bout. Le serveur espace ses envois d'une seconde : ces tests durent un peu plus de 2 minutes.
+  bout en bout. Quand un joueur part en pleine manche, l'autre est prévenu et le serveur se termine normalement.
+  Le serveur espace ses envois d'une seconde : ces tests durent environ 3 minutes.
   Une partie contre le vrai `joueur_robot` s'y ajoute si `make` l'a compilé et qu'un écran est disponible
   (sinon elle est ignorée) : le robot doit poser toute sa main, de la plus petite carte à la plus grande.
 
@@ -261,7 +263,7 @@ mind/
 │   ├── generate_report.sh graphiques gnuplot et rapport LaTeX de fin de session
 │   └── scriptClassement.sh tri du classement
 ├── assets/polices/        Barlow et Barlow Condensed
-├── data/                  statistiques, classement et rapport de la dernière session
+├── data/                  rapport.tex, modèle du rapport ; le serveur y écrit les statistiques et le classement (non suivis)
 └── tests/                 tests C, tests Python et parties de bout en bout
 ```
 
