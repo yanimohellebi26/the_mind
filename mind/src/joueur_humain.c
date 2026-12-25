@@ -154,8 +154,11 @@ int main()
     pthread_create(&thread_envoi, NULL, threadEnvoi, NULL);
     pthread_create(&thread_reception, NULL, threadReception, NULL);
 
-    pthread_join(thread_envoi, NULL);
+    // La session finit avec la réception : le thread d'envoi peut encore attendre une
+    // carte au clavier si l'autre joueur est parti en pleine manche.
     pthread_join(thread_reception, NULL);
+    pthread_cancel(thread_envoi);
+    pthread_join(thread_envoi, NULL);
 
     close(sockfd);
     return 0;

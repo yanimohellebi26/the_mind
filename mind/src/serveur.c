@@ -21,6 +21,8 @@ int cartes_reçues = 0;
 int manche_valide = 0;
 int active_joueurs = 0;
 int isModifier = 0;
+int manches_jugees = 0; // manches jugées depuis le début de la session (lock5)
+int abandon = 0;        // un joueur est parti : la session s'arrête (lock5)
 
 
 /////////////////////////////////////////::::
@@ -195,6 +197,25 @@ static int nombre_joueurs_connectes(void)
     return n;
 }
 
+// Un joueur est parti en cours de manche : elle ne pourra plus être complétée.
+// Réveille les autres threads, qu'ils attendent la fin de la manche ou une carte
+// de leur joueur : la lecture de leur socket se termine, l'envoi reste possible.
+// À appeler avec lock5.
+static void signaler_abandon(int sock, int partie)
+{
+    if (abandon)
+        return;
+    abandon = 1;
+    nombre_partie = partie; // les parties suivantes ne seront pas jouées
+    printf("Un joueur a quitté la partie.\n");
+    for (int i = 0; i < joueur_count; i++)
+    {
+        if (joueurs[i] != sock)
+            shutdown(joueurs[i], SHUT_RD);
+    }
+    pthread_cond_broadcast(&condition_tour);
+}
+
 // Fonction de gestion des joueurs
 void *gestionClient(void *joueur_sock)
 {
@@ -210,7 +231,8 @@ void *gestionClient(void *joueur_sock)
             indice_nom = i;
         }
     }
-    for (int partie = 1; partie <= nombre_partie; partie++)
+    int abandonnee = 0; // manche interrompue par le départ d'un joueur
+    for (int partie = 1; partie <= nombre_partie && !abandonnee; partie++)
     {
         isModifier = 0;
         while (nombre_joueurs_connectes() != MAX_JOUEURS)
@@ -229,6 +251,9 @@ void *gestionClient(void *joueur_sock)
 
             isModifier = 0;
             pthread_mutex_unlock(&lock3);
+            pthread_mutex_lock(&lock5);
+            const int deja_jugees = manches_jugees;
+            pthread_mutex_unlock(&lock5);
             send(sock, "SIGNAL", strlen("SIGNAL"), 0);
             sleep(1);
             send(sock, &manche, sizeof(manche), 0);
@@ -277,8 +302,14 @@ void *gestionClient(void *joueur_sock)
             }
 
             pthread_mutex_lock(&lock5);
+            if (cartes_envoyees < manche)
+            {
+                // recv() n'a plus rien : ce joueur est parti, ou un autre avant lui
+                signaler_abandon(sock, partie);
+                abandonnee = 1;
+            }
             // Si tous les joueurs ont envoyé leur nombre de messages pour ce manche
-            if (cartes_reçues == MAX_JOUEURS * manche)
+            else if (manches_jugees == deja_jugees && cartes_reçues == MAX_JOUEURS * manche)
             {
                 cartes_reçues = 0; // Réinitialiser le compteur pour le prochain manche
 
@@ -305,18 +336,21 @@ void *gestionClient(void *joueur_sock)
                 }
 
                 ////////////////////////
+                manches_jugees++;
                 pthread_cond_broadcast(&condition_tour); // Réveiller tous les joueurs
             }
             else
             {
 
                 // Attendre que tous les joueurs aient terminé d'envoyer leur message
-                pthread_cond_wait(&condition_tour, &lock5);
+                while (manches_jugees == deja_jugees && !abandon)
+                    pthread_cond_wait(&condition_tour, &lock5);
+                abandonnee = manches_jugees == deja_jugees;
             }
 
             pthread_mutex_unlock(&lock5);
             sleep(1); // Pause d'une seconde entre les tours
-            if (!manche_valide)
+            if (abandonnee || !manche_valide)
             {
                 sleep(2);
                 send(sock, "PERDU", strlen("PERDU"), 0);
@@ -402,6 +436,8 @@ int main()
     // Journal ligne par ligne, même redirigé vers un fichier ou un tube.
     setvbuf(stdout, NULL, _IOLBF, 0);
     srand(time(NULL));
+    // Écrire à un joueur déjà parti ne doit pas arrêter le serveur.
+    signal(SIGPIPE, SIG_IGN);
     //////////////////////
     for (int i = 0; i < MAX_CARTES; i++)
     {

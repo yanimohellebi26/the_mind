@@ -171,6 +171,7 @@ class ClientTest:
         time.sleep(PAUSE_ENTRE_CARTES)
 
     def fermer(self):
+        self.sock.shutdown(socket.SHUT_RDWR)  # réveille aussi le thread de lecture
         self.sock.close()
 
 
@@ -293,6 +294,56 @@ def test_joueur_humain_en_console(serveur):
 
     parties, _ = lire_stats(serveur.data)
     assert [p[:2] for p in parties] == [['1', '0'], ['2', '0']]
+
+
+@pytest.mark.parametrize('bob_joue', ['avant le départ', 'après le départ', 'jamais'])
+def test_le_depart_d_un_joueur_termine_la_session_de_l_autre(serveur, bob_joue):
+    alice = ClientTest(serveur, 'Alice', parties=2)
+    bob = ClientTest(serveur, 'Bob', parties=2)
+    alice.suivant()
+    _, _, [carte_bob] = bob.suivant()
+    time.sleep(PAUSE_APRES_DISTRIBUTION)
+
+    if bob_joue == 'avant le départ':
+        bob.jouer(carte_bob)
+    alice.fermer()
+    if bob_joue == 'après le départ':
+        bob.jouer(carte_bob)
+
+    # Bob est prévenu, la seconde partie n'a pas lieu et le serveur se termine normalement.
+    assert bob.suivant() == ('PERDU',)
+    assert bob.suivant() == ('FIN',)
+    assert bob.suivant() == ('FINS',)
+    serveur.terminer()
+
+    parties, total = lire_stats(serveur.data)
+    assert [p[:3] for p in parties] == [['1', '0', '0']]
+    assert total[:3] == ['Total', '0', '0']
+
+
+def test_le_client_console_se_termine_si_l_autre_joueur_part(serveur):
+    if not HUMAIN.exists():
+        pytest.skip("bin/joueur_humain absent : lancer d'abord « make console »")
+    humain = subprocess.Popen(
+        [str(HUMAIN)], env=serveur.env, text=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    try:
+        ecran = SortieSurveillee(humain.stdout)
+        humain.stdin.write('Alice\n2\n')
+        humain.stdin.flush()
+        serveur.sortie.attendre('Nouveau joueur connecté')
+        bob = ClientTest(serveur, 'Bob', parties=2)
+        bob.suivant()
+        bob.fermer()
+        ecran.attendre("C'est fini")
+        # Aucune carte n'a été tapée : le client ne doit pas rester à l'attendre.
+        assert humain.wait(timeout=30) == 0
+        serveur.terminer()
+    finally:
+        if humain.poll() is None:
+            humain.kill()
+        humain.wait()
 
 
 def capturer_ecran(nom):

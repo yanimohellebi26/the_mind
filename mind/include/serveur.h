@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -48,6 +49,8 @@ extern int cartes_reçues;
 extern int manche_valide;
 extern int active_joueurs;
 extern int isModifier;
+extern int manches_jugees;
+extern int abandon;
 
 // Fonctions
 void generation_fichier_stats();
