@@ -3,6 +3,9 @@
 \documentclass[a4paper]{article}
 \usepackage{graphicx}
 
+% Les graphiques manquent si gnuplot n'est pas installé.
+\newcommand{\graphique}[1]{\IfFileExists{#1}{\includegraphics[width=0.7\textwidth]{#1}}{(graphique non généré : gnuplot absent)}}
+
 \title{Rapport de statistiques des parties}
 \author{The Mind}
 \date{\today}
@@ -28,17 +31,17 @@ distribution d'une manche et la pose de chaque carte.
 
 \section*{Manches réussies par partie}
 \begin{center}
-    \includegraphics[width=0.7\textwidth]{manches_reussies.png}
+    \graphique{manches_reussies.png}
 \end{center}
 
 \section*{Carte qui a causé l'échec}
 \begin{center}
-    \includegraphics[width=0.7\textwidth]{valeur_echec.png}
+    \graphique{valeur_echec.png}
 \end{center}
 
 \section*{Temps de réaction cumulé par partie}
 \begin{center}
-    \includegraphics[width=0.7\textwidth]{temps_reaction.png}
+    \graphique{temps_reaction.png}
 \end{center}
 
 \end{document}

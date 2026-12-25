@@ -18,8 +18,10 @@ mind/mind/
 
 # --- Données régénérables (scripts/simulation.py, scripts/generate_report.sh) ---
 mind/scripts/donnees_simulation.csv
-mind/data/rapport.pdf
-mind/data/parties.dat
+
+# --- Sorties d'une session (serveur, generate_report.sh) ; rapport.tex est le modèle du rapport ---
+mind/data/*
+!mind/data/rapport.tex
 *.war
 
 # --- LaTeX : fichiers intermédiaires ---
